@@ -2,7 +2,7 @@
 
 A standalone telemetry display for a car: a custom 4-layer STM32 board with a 2.8" TFT, a 6-axis IMU, an environmental sensor and a GPS module. It powers from the car's 12 V socket through an ordinary USB-C car charger, starts a fresh session on every power-on with no buttons, shows live driving numbers, and writes a summary of each drive to an SD card.
 
-![Board, 3D view from the top](docs/3Dtop.jpeg)
+![Board, 3D view from the top](docs/3Dside.jpeg)
 
 ## What it shows and records
 
@@ -44,7 +44,7 @@ Protection on the 5 V input: a series Schottky against reverse polarity, a TVS d
 - **Parts list:** [`docs/bom.csv`](docs/bom.csv), with manufacturer part numbers.
 
 <p>
-  <img src="docs/3Dside.jpeg" width="49%" alt="Board, side view">
+  <img src="docs/3Dtop.jpeg" width="49%" alt="Board, side view">
   <img src="docs/3Dbottom.jpeg" width="49%" alt="Board, bottom view, with the IMU on the underside">
 </p>
 
