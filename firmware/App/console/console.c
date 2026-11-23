@@ -248,8 +248,9 @@ void console_report(const app_state_t *s, const app_rtos_t *r) {
             (unsigned long)gst->bad, (unsigned long)s->gps.ring_overruns,
             (unsigned long)s->gps.fixes_dropped);
         // the faster link: rmc/s is the fix rate actually arriving, 5 once it
-        // took; acks should reach 2 (sentence set, fix rate) - the baud
-        // command never gets one
+        // took; acks should reach 3 (sentence set, fix rate, constellations) -
+        // the baud command never gets one, and a failed one on the
+        // constellations means this module's firmware has no Galileo
         printf("gps   link %s  rmc/s %lu  acks ok %lu failed %lu  tries %lu\n",
             (s->gps.link == GPS_LINK_FAST) ? "115200 5 Hz" :
             (s->gps.link == GPS_LINK_TRYING) ? "trying 115200" : "9600 1 Hz",
@@ -345,4 +346,16 @@ void console_report(const app_state_t *s, const app_rtos_t *r) {
         log->mounted ? "up" : "DOWN", (unsigned long)log->session_n,
         (unsigned long)log->writes, (unsigned long)log->errors,
         (unsigned long)log->last_write_ms, (unsigned long)log->max_write_ms);
+
+    // GPSDIAG.CSV: lines on the card, lines lost (no card counts too), and
+    // what the 10 s flush costs - it grows with the file, so watch max
+    const diag_stats_t *dg = &s->log.diag;
+    printf("diag  lines %lu  drop %lu  flushes %lu err %lu fatfs %u  last %lu ms max %lu ms\n",
+        (unsigned long)dg->lines, (unsigned long)dg->dropped,
+        (unsigned long)dg->flushes, (unsigned long)dg->errors, (unsigned)dg->fatfs_err,
+        (unsigned long)dg->last_ms, (unsigned long)dg->max_ms);
+}
+
+void console_report_dfu(void) {
+    printf("dfu   restarting into the USB loader - close the terminal, then dfu-util\n");
 }

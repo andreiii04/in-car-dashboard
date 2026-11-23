@@ -24,9 +24,13 @@
 #define SCR_R_RING      84     // outer edge of the grey ring
 #define SCR_R_DISC      60     // the black disc the dot lives on
 #define SCR_R_NUMBERS   72     // the four peak numbers sit on this radius
-#define SCR_PX_PER_G    40.0f  // 1.5 g reaches the edge of the disc
 #define SCR_DOT_R       7
-#define SCR_DOT_MAX     (SCR_R_DISC - SCR_DOT_R - 1)
+#define SCR_DOT_MAX     (SCR_R_DISC - SCR_DOT_R - 1)   // the dot stops just inside the ring
+// the g that puts the dot against the ring; normal driving stays under it, so
+// the dot uses the whole disc instead of the middle third. past it the dot
+// stops at the edge in the same direction, the numbers keep counting
+#define SCR_DOT_FULL_G  0.75f
+#define SCR_PX_PER_G    ((float)SCR_DOT_MAX / SCR_DOT_FULL_G)   // ~69 px per g
 
 #define SCR_EDGE        8      // no text closer than this to the left or right edge
 #define SCR_TOP_H       32
@@ -36,7 +40,9 @@
                                // start at 68 and one row is level with them
 #define SCR_SPEED_X     74     // the speed ends further right: "100" is 3 x 22 px
                                // in the large font, so it starts at x 8; the ring
-                               // comes no closer than x 84 in that row
+                               // comes no closer than x 84 in that row. the distance
+                               // ends here too - "999.9" is 54 px, and the ring is
+                               // no closer than x 93 in its row
 #define SCR_ROW_Y0      36     // right column, four rows
 #define SCR_ROW_H       43
 #define SCR_LROW_Y0     40     // left column, three rows, so they get more room
@@ -46,7 +52,7 @@
 #define SCR_LVALUE_DY   15     // the speed value is the large font, so it sits lower
 #define SCR_MAG_X       118    // the live g number, centred here - up and left,
 #define SCR_MAG_Y       63     // half on the ring between two peak numbers; past
-                               // ~1.2 g up-left the dot covers its first digit
+                               // ~0.7 g up-left the dot runs under it
 
 // ---- colours -----------------------------------------------------------------
 
@@ -58,6 +64,7 @@
 #define SCR_DOT     GFX_RGB(30, 110, 255)
 #define SCR_NUMBER  GFX_RGB(120, 170, 255)
 #define SCR_OK      GFX_RGB(60, 200, 80)
+#define SCR_WARN    GFX_RGB(255, 170, 0)
 #define SCR_BAD     GFX_RGB(230, 60, 60)
 #define SCR_DIM     GFX_RGB(90, 90, 90)
 #define SCR_LINE    GFX_RGB(30, 30, 30)
@@ -184,10 +191,13 @@ static void screen_layout(void) {
     // left column: speed is the headline number, so it gets the large font
     el_setup(EL_L0, &font_large, SCR_SPEED_X,
              (int16_t)(SCR_LROW_Y0 + SCR_LVALUE_DY), GFX_ALIGN_RIGHT, SCR_SPEED_X - SCR_EDGE, SCR_VALUE);
+    // MAX is level with the ring's left number, so it stops at x 58; the
+    // distance row is below the ring's widest part and gets the speed's edge
     for (int i = 1; i < 3; i++) {
         int16_t y = (int16_t)(SCR_LROW_Y0 + i * SCR_LROW_H + SCR_VALUE_DY);
-        el_setup((screen_el_id_t)(EL_L0 + i), &font_medium, SCR_LCOL_X, y,
-                 GFX_ALIGN_RIGHT, SCR_LCOL_X - SCR_EDGE, SCR_VALUE);
+        int16_t ax = (i == 2) ? SCR_SPEED_X : SCR_LCOL_X;
+        el_setup((screen_el_id_t)(EL_L0 + i), &font_medium, ax, y,
+                 GFX_ALIGN_RIGHT, (int16_t)(ax - SCR_EDGE), SCR_VALUE);
     }
 
     // right column, four rows, labels and values on one right edge
@@ -319,7 +329,17 @@ void screen_update(const screen_data_t *d) {
     fmt_clock(buf, sizeof(buf), d->duration_s, true);
     el_set(EL_DURATION, SCR_VALUE, buf);
     el_set(EL_SD, d->sd_ok ? SCR_OK : SCR_BAD, "SD");
-    el_set(EL_GPS, d->fix_valid ? SCR_OK : SCR_DIM, "GPS");
+    // the GPS tag in the gate's colours: green good, amber used but marginal,
+    // red turned away (the speed is coasting), grey no fix
+    gfx_color_t gps_color = SCR_DIM;
+    if (d->gps == SCREEN_GPS_GOOD) {
+        gps_color = SCR_OK;
+    } else if (d->gps == SCREEN_GPS_MARGINAL) {
+        gps_color = SCR_WARN;
+    } else if (d->gps == SCREEN_GPS_POOR) {
+        gps_color = SCR_BAD;
+    }
+    el_set(EL_GPS, gps_color, "GPS");
 
     // the gauge
     snprintf(buf, sizeof(buf), "%.1f", (double)d->peak_brake_g);
@@ -345,7 +365,8 @@ void screen_update(const screen_data_t *d) {
     }
     snprintf(buf, sizeof(buf), "%.0f", (double)d->speed_max_kmh);
     el_set(EL_L1, SCR_VALUE, buf);
-    if (d->distance_km < 100.0f) {
+    // 100 m steps up to 999.9; "1000.0" would be 66 px, the whole box
+    if (d->distance_km < 999.95f) {
         snprintf(buf, sizeof(buf), "%.1f", (double)d->distance_km);
     } else {
         snprintf(buf, sizeof(buf), "%.0f", (double)d->distance_km);
@@ -384,7 +405,7 @@ void screen_update(const screen_data_t *d) {
     // bottom: how many satellites, where it thinks it is, and the altitude on
     // its own because that is the one worth reading
     if (d->fix_valid) {
-        snprintf(buf, sizeof(buf), "%u sats", (unsigned)d->sats);
+        snprintf(buf, sizeof(buf), "%u sats  HDOP %.1f", (unsigned)d->sats, (double)d->hdop);
     } else {
         snprintf(buf, sizeof(buf), "no fix  %u sats", (unsigned)d->sats);
     }
@@ -411,9 +432,10 @@ static void paint_gauge_chrome(void) {
     gfx_fill_ring(SCR_CX, SCR_CY, SCR_R_RING, SCR_R_DISC, SCR_RING);
     gfx_fill_circle(SCR_CX, SCR_CY, SCR_R_DISC, SCR_BG);
 
-    // ticks every 0.5 g on the four arms, a dot in the middle
+    // ticks at 0.25 and 0.5 g on the four arms, a dot in the middle; the
+    // edge of the disc is the third step, 0.75 g
     for (int i = 1; i <= 2; i++) {
-        int16_t d = (int16_t)(i * 20);
+        int16_t d = (int16_t)lroundf((float)i * 0.25f * SCR_PX_PER_G);
         gfx_hline((int16_t)(SCR_CX - d), (int16_t)(SCR_CY - 2), 1, SCR_TICK);
         gfx_vline((int16_t)(SCR_CX - d), (int16_t)(SCR_CY - 2), 5, SCR_TICK);
         gfx_vline((int16_t)(SCR_CX + d), (int16_t)(SCR_CY - 2), 5, SCR_TICK);
@@ -430,11 +452,13 @@ static void paint_main(void) {
     gfx_hline(0, SCR_TOP_H, GFX_W, SCR_LINE);
     gfx_hline(0, SCR_BOTTOM_Y - 1, GFX_W, SCR_LINE);
 
+    // the live number goes on top of the dot - braking in a right bend puts
+    // the dot right under it from ~0.7 g, and the number is what matters then
     paint_gauge_chrome();
-    el_paint(&els[EL_CENTRE]);
     if (have_dot) {
         gfx_fill_circle(dot_x, dot_y, SCR_DOT_R, SCR_DOT);
     }
+    el_paint(&els[EL_CENTRE]);
     for (int i = EL_RING_TOP; i <= EL_RING_RIGHT; i++) {
         el_paint(&els[i]);
     }

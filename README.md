@@ -7,11 +7,11 @@ A standalone telemetry display for a car: a custom 4-layer STM32 board with a 2.
 ## What it shows and records
 
 **Live, on the screen**
-- A G-meter: a dot for the acceleration you feel, its magnitude, and the session's hardest braking, acceleration and cornering each way around the ring
+- A G-meter: a dot for the acceleration you feel, scaled so 0.75 g reaches the edge, its magnitude, and the session's hardest braking, acceleration and cornering each way around the ring
 - Speed, session maximum and distance (GPS)
 - Temperature, humidity and pressure (BME680), with the board's own heat taken off the temperature
 - Air quality as an IAQ index (BME680 through Bosch's BSEC), coloured by the datasheet's air-quality bands, with BSEC's calibration progress next to it until it is done
-- Local time, time since power-up, satellites, position and altitude (GPS fused with the barometer)
+- Local time, time since power-up, satellites and HDOP, position and altitude (GPS fused with the barometer); the GPS flag turns green, amber or red with the quality of the fix
 
 **Per drive, on the SD card** — one file, `SESSIONS.JSON`, a single valid JSON document with one fixed-size block per drive:
 - Start time (UTC and local), duration, moving time, distance, top speed
@@ -21,23 +21,25 @@ A standalone telemetry display for a car: a custom 4-layer STM32 board with a 2.
 - Average IAQ, CO2 equivalent and breath-VOC equivalent, counting only the samples BSEC called calibrated
 - A `faults` section with every init result and error counter, so a drive that went wrong says so in its own record
 
+A second file, `GPSDIAG.CSV`, keeps one line per second for every drive (fix, satellites, HDOP, the receiver's speed against the trip's, coasting, distance, pitch and roll), so a drive can be replayed and checked afterwards.
+
 The record is rewritten in place every 10 s, because the car cuts power without warning. A cut can only ever damage the current drive's block, and the two writes that move the closing bracket are ordered so an interrupted one repairs itself on the next boot.
 
 ## Hardware
 
 | Part | Role | Interface |
 |---|---|---|
-| STMicroelectronics STM32F446RCT6 | Cortex-M4F MCU, 180 MHz, 256 KB flash, 128 KB RAM | — |
+| STMicroelectronics STM32F446RCT6 | Cortex-M4F MCU, 180 MHz part run at 168 MHz, 256 KB flash, 128 KB RAM | — |
 | STMicroelectronics LSM6DSOTR | 6-axis accelerometer + gyroscope | I2C1, data-ready on INT1 |
 | Bosch Sensortec BME680 | Temperature, pressure, humidity, gas; air quality through Bosch BSEC | I2C1 |
-| Quectel L76L-M33 | GPS + GLONASS receiver, 5 Hz NMEA (1 Hz fallback) | USART1, 115200 baud (boots at 9600) |
+| Quectel L76L-M33 | GPS + GLONASS + Galileo receiver, 5 Hz NMEA (1 Hz fallback) | USART1, 115200 baud (boots at 9600) |
 | GPS ANT-1 chip antenna | Passive GNSS antenna | RF_IN |
 | KMRTM28028-SPI / MSP2807 | 2.8" 320×240 TFT, ILI9341 driver, full-size SD socket | SPI1 (display), SPI2 (SD) |
 | Microchip MCP1825ST-3302E | 3.3 V LDO | — |
 | GCT USB4930-00-A | USB-C: power, and a USB CDC debug console | USB OTG FS |
 | Keystone 3003 | Coin-cell holder for the GPS backup supply | V_BCKP |
 
-Protection on the 5 V input: a series Schottky against reverse polarity, a TVS diode and a 220 µF tantalum bulk capacitor. Five expansion headers (I2C, SPI3/I2S3, USART6, CAN1, two 32-bit timer channels) carry the protected 5 V rail for future add-on boards. Flashing and debugging go through a 4-pin SWD header with an ST-Link.
+Protection on the 5 V input: a series Schottky against reverse polarity, a TVS diode and a 220 µF tantalum bulk capacitor. Five expansion headers (I2C, SPI3/I2S3, USART6, CAN1, two 32-bit timer channels) carry the protected 5 V rail for future add-on boards. Debugging goes through a 4-pin SWD header with an ST-Link; flashing works over that or over the USB-C port alone (see Building and flashing).
 
 - **PCB:** 4-layer FR4, 1.6 mm, ENIG (two LGA sensors), 61.6 × 95.79 mm. Solid ground on In1, 3.3 V pour on In2. Made at JLCPCB.
 - **Schematic:** three sheets, pictured below, or open the KiCad project.
@@ -52,7 +54,7 @@ Protection on the 5 V input: a series Schottky against reverse polarity, a TVS d
 
 ### Case
 
-A two-part 3D-printed enclosure. The bottom tray holds the board on four bosses, with the USB-C opening on one side, intake vents at the BME680 end and exhaust vents at the far end. The lid carries the display window and a notch for the SD card. Four printed spacer tubes sit between the board and the display, and four countersunk self-tapping screws clamp the whole stack from the lid down into the bosses, so the only visible fasteners are flush in the lid. The lid stays clear of the lifted GPS antenna. The tray is printed and test-fitted; the lid and spacers are modelled but not printed yet.
+A two-part 3D-printed enclosure. The bottom tray holds the board on four bosses, with the USB-C opening on one side, intake vents at the BME680 end and exhaust vents at the far end. The lid carries the display window and a notch for the SD card. Four printed spacer tubes sit between the board and the display, and four 3 × 30 mm wood screws, their tips cut about 2.5 mm shorter (3 × 25 mm was too short), clamp the whole stack from the lid down into the bosses, so the only visible fasteners are flush in the lid. The lid stays clear of the lifted GPS antenna, and the GPS works practically the same with the case closed. All the parts are printed and the case is closed. In the car it is held on the dash with double-sided tape; there is no dedicated mount yet.
 
 Sources (FreeCAD 1.1): [`bottom_tray.FCStd`](hardware/case/bottom_tray.FCStd), [`top_case.FCStd`](hardware/case/top_case.FCStd), [`spacer_tube.FCStd`](hardware/case/spacer_tube.FCStd), with a STEP export of each next to it for other CAD tools. Dimensions, load path and print settings are in [`docs/dash_case.md`](docs/dash_case.md).
 
@@ -75,6 +77,9 @@ Sources (FreeCAD 1.1): [`bottom_tray.FCStd`](hardware/case/bottom_tray.FCStd), [
 - **No copper keepout under the GPS antenna** *(fixed in the files)*. The antenna's datasheet asks for a copper-free corner on all layers; on the boards as made it was missed. With solid copper underneath, the module heard nothing, so on the assembled board the chip antenna is lifted about 1 cm above its pads on two wire stubs; it fixes with 9–16 satellites that way. The KiCad files here already carry the keepout, a 13.2 × 20 mm copper-free area on all four layers under the antenna, so the layout picture above shows the corrected board.
 - **The display module never drives its SDO line,** so register reads return `0xFF`. The firmware treats the ID check as advisory; writes work normally.
 - **The IMU sits on the underside of the board,** so the firmware's axis map flips two axes. This is by design, but it surprises anyone reading raw values.
+- **A watchdog reset starts a new session record.** The firmware cannot tell a reset from a fresh power-on, so one drive would end up as two records. The reset cause is printed on the console at boot; the record block has no room left for a flag yet.
+- **The USB bootloader needs the display plugged in.** Without the module on its sockets, `dfu` restarts the board but no DFU device appears, most likely because the bootloader takes the floating display SPI pins for another boot interface.
+- **I2C can hang after a debugger reset.** An attach that resets the MCU mid-transfer can leave a sensor holding SDA low, which reads as both sensors failing at once. A full power cycle clears it; clocking the bus free before I2C init is not written yet.
 
 ## Firmware
 
@@ -87,7 +92,7 @@ A boot task runs the whole init, then starts one task per job and ends. From hig
 - **environment** — runs the BME680 at the times and heater settings Bosch's BSEC asks for (every 3 s), sleeps while it measures, and hands BSEC's learned state to the logger every 10 minutes
 - **display** — redraws at 20 Hz, band by band, with no framebuffer
 - **console** — the once-a-second status block over USB
-- **logger** — rewrites the session record on the SD card every 10 s, and saves BSEC's state
+- **logger** — rewrites the session record on the SD card every 10 s, appends the per-second GPS log, and saves BSEC's state
 
 Each task publishes what it knows into one shared snapshot behind a mutex, and the display, console and logger read copies of it. A card write can take up to 250 ms; with the logger at the bottom, it no longer delays a single IMU sample.
 
@@ -97,15 +102,15 @@ Each task publishes what it knows into one shared snapshot behind a mutex, and t
 | GPS | `uart_bus` (interrupt-driven ring buffer, baud switched at runtime) → `nmea` (parser and PMTK command builder) → `gps` |
 | Fusion and statistics | `attitude` (complementary filter, full Euler kinematics, mount rotation), `trip` (distance, peaks, lean, rollover margins, GPS-dropout coasting), `elevation` (GPS altitude fused with barometric pressure) |
 | Display | `lcd` (ILI9341 over SPI) → `gfx` (band renderer, dirty rectangles) → `screen` |
-| Storage | `sd_spi` (SD SPI mode, CRC on every command and block) → FatFs → `session_record` → `session_log`; `air_slot` → `air_store` (BSEC's learned state in `BSEC.BIN`, two CRC-checked slots written in turn) |
-| Console | `usb_serial` (printf over USB CDC) → `console` |
+| Storage | `sd_spi` (SD SPI mode, CRC on every command and block) → FatFs → `session_record` → `session_log`; `air_slot` → `air_store` (BSEC's learned state in `BSEC.BIN`, two CRC-checked slots written in turn); `diag_line` → `diag_log` (`GPSDIAG.CSV`) |
+| Console | `usb_serial` (printf over USB CDC, and the `dfu` command) → `console`; `dfu_boot` (restart into the chip's USB bootloader) |
 | RTOS | `app_tasks` (boot sequence and task loops), `app_state` (shared snapshot, queues, I2C mutex), `watchdog` (per-task check-ins) |
 
-Everything with no hardware in it is host-testable and tested on a PC, 300 checks across eight modules: `nmea`, `attitude`, `trip`, `elevation`, `gfx`, `sd_crc`, `session_record`, `air_slot`. Expected values come from independent derivations rather than restatements of the code under test. Car- and mount-specific constants (axis map, calibration, wheelbase, track, centre-of-gravity height) live in one header, `firmware/App/fusion/vehicle_axes.h`, explained in [`docs/vehicle_info.md`](docs/vehicle_info.md).
+Everything with no hardware in it is host-testable and tested on a PC, 337 checks across nine modules: `nmea`, `attitude`, `trip`, `elevation`, `gfx`, `sd_crc`, `session_record`, `air_slot`, `diag_line`. Expected values come from independent derivations rather than restatements of the code under test. Car- and mount-specific constants (axis map, calibration, wheelbase, track, centre-of-gravity height) live in one header, `firmware/App/fusion/vehicle_axes.h`, explained in [`docs/vehicle_info.md`](docs/vehicle_info.md).
 
 Some decisions worth knowing before changing anything:
 - **Pitch and roll come from accelerometer and gyroscope fused.** The car's own acceleration is subtracted first, using GPS speed and speed × yaw rate, so braking and cornering don't read as tilt.
-- **GPS speed below 10 km/h is treated as standing still.** A poor fix wanders by several km/h at rest, so the floor is applied once, where the fix enters the trip statistics.
+- **Every GPS fix is graded before it is used.** A fix with fewer than 5 satellites, HDOP above 5 or no real position is refused and the speed coasts on the accelerometer instead; a usable one has its speed floored at 3 km/h on a good fix rising to 10 km/h at HDOP 2.5, because a poor fix wanders by several km/h at rest. Both are applied once, where the fix enters the trip statistics.
 - **Climb and descent come from the barometer alone.** The GPS height after a cold start drifts by up to hundreds of metres over minutes, and counting that as climb was a real bug.
 - **The mount is calibrated in the car,** with the board's rest reading measured in both directions on the same spot and averaged, so a sloping parking space cancels out.
 
@@ -150,7 +155,7 @@ The output is `build/Debug/dashboard_firmware.elf`.
 
 **Air quality needs Bosch's BSEC2 library, which is not in this repository** (it is closed source under Bosch's licence). Without it the firmware still builds and runs: the BME680 gives raw temperature, humidity, pressure and gas resistance, and the IAQ field stays empty. To add it, download **BSEC2 2.6.1.0** from Bosch Sensortec's BSEC page (a licence click-through), unzip it and copy the whole package to `firmware/App/drivers/bsec/`, so that `firmware/App/drivers/bsec/algo/bsec_IAQ/bin/gcc/Cortex_M4F/libalgobsec.a` exists. CMake finds it on the next configure (`BSEC found - air quality on`) and links the Cortex-M4F hard-float build with the `bme680_iaq_33v_3s_4d` config. The folder is in `.gitignore`.
 
-Flash it over SWD with an ST-Link: from an IDE (CLion with the STM32 plugin, or STM32CubeIDE), or with STM32CubeProgrammer. Without a probe, the chip's own USB bootloader works over the same USB-C cable: hold BOOT0 high while plugging in, then
+Flash it over SWD with an ST-Link: from an IDE (CLion with the STM32 plugin, or STM32CubeIDE), or with STM32CubeProgrammer. Without a probe, the chip's own USB bootloader works over the same USB-C cable, case closed: open the serial console, type `dfu` and Enter, close the terminal, then run the commands below (the display module has to be plugged in for the bootloader to show up). If the firmware on the board is broken, hold BOOT0 high while plugging in instead.
 
 ```sh
 cd firmware
@@ -169,6 +174,8 @@ cc -std=c11 -Wall -Wextra -I App/fusion -I App/gps tests/test_trip.c App/fusion/
 ```
 
 Each file in `tests/` has its own line in its header.
+
+Formatting is `clang-format` with `firmware/.clang-format`; the CubeMX-generated and vendor folders are listed in `firmware/.clang-format-ignore` and never reformatted.
 
 ## Opening the hardware
 
@@ -194,12 +201,14 @@ Not included in the repository; all are available from the manufacturers:
 
 ## Status
 
-Working on the bench and in the car. Bring-up is complete: console, sensors, calibration, GPS, attitude, interrupt-paced sampling, display, SD logging, the main loop, its move onto FreeRTOS, and air quality through Bosch's BSEC. The first long drive, 118.5 km, matched the route distance and ran with every fault counter at zero.
+Working on the bench and in the car. Bring-up is complete: console, sensors, calibration, GPS, attitude, interrupt-paced sampling, display, SD logging, the main loop, its move onto FreeRTOS, and air quality through Bosch's BSEC. The first long drive, 118.5 km, matched the route distance and ran with every fault counter at zero. The fixes that came out of the second long drive (car-axis numbers for the trip statistics, GPS at 5 Hz) and the car calibration are running as intended on the road, and BSEC's air quality reaches full calibration. The GPS fix gating, the per-second GPS log, Galileo, the rescaled G-meter and flashing over USB-C are in and have four drives on them, with the trip distance within 1–3% of the receiver's own speed added up.
 
 Still to do:
-- Tuning the filters against logged drives
-- Printing and fitting the lid
+- A new car calibration for the current dash position
+- Retrying the SD card mount at boot, so a slow card doesn't cost the drive its air-quality history
+- Tuning the filters against the logged drives
 - A second screen for pitch and roll off-road
+- A dedicated mount for the car, in place of the double-sided tape
 
 ## License
 

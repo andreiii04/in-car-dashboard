@@ -1,0 +1,20 @@
+# clang-format style for the hand-written code in App/ and tests/ - matches
+# what is already there, so a format-on-save leaves a file alone
+# the generated and vendor folders are listed in .clang-format-ignore
+BasedOnStyle: LLVM
+IndentWidth: 4
+UseTab: Never
+ColumnLimit: 100
+BreakBeforeBraces: Attach
+ReflowComments: false
+AlignConsecutiveMacros: AcrossComments
+AlignTrailingComments: true
+SpacesBeforeTrailingComments: 1
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+IndentCaseLabels: true
+PointerAlignment: Right
+SortIncludes: Never
+BreakStringLiterals: false

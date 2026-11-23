@@ -4,13 +4,14 @@ Two-part 3D-printed enclosure for the STM32F446RCT6 in-car telemetry
 dashboard PCB (rev A): a **bottom tray** that holds the board, and a **top
 lid** with a display window and an SD-card access notch.
 
-**Status (Oct 2026):**
-- Bottom tray: printed and test-fitted. The geometry was tidied after that
-  print, so a reprint is pending.
-- Top lid and spacer tubes: modelled and geometry-checked. Not yet printed.
-- One set of four long countersunk self-tapping screws clamps the whole stack
-  (lid → display → spacer tube → board → boss). No standoffs, and the only
-  visible fasteners are the four screw heads flush in the lid.
+**Status (Nov 2026):**
+- Bottom tray, top lid and spacer tubes: printed (PETG, as far as known), with
+  the board and display assembled and the case fully closed. Everything fits.
+- Four long screws clamp the whole stack (lid → display → spacer tube →
+  board → boss): 3 × 30 mm wood screws with about 2.5 mm cut off the tips, as
+  3 × 25 mm turned out too short. No standoffs, and the only visible
+  fasteners are the four screw heads flush in the lid.
+- In the car it is held on the dash with double-sided tape (section 12).
 
 **Files** (`hardware/case/`):
 
@@ -146,9 +147,9 @@ value). The screws also locate the lid laterally (Ø3.4 bore, Ø2.9 shank).
 
 | Item | Spec |
 |---|---|
-| Screws | 4 × countersunk (flat-head) self-tapping, ≈ ST2.9 × 25 mm, Phillips/Pozidriv (DIN 7982 / ISO 7050 style); buy 8 |
+| Screws | 4 × 3 × 30 mm wood screws fitted, tips cut about 2.5 mm shorter (3 × 25 mm did not reach far enough); designed for countersunk (flat-head) self-tapping, ≈ ST2.9 × 25 mm, Phillips/Pozidriv (DIN 7982 / ISO 7050 style) |
 | Head limit | Ø ≤ 6.0 mm, height ≤ 1.9 mm (countersink is Ø6.8 × 1.7) |
-| Engagement | tip ends ≈ 4.6 mm below the boss top, ≈ 1.4 mm short of the floor underside → ≈ 4.5 mm in plastic |
+| Engagement | for the designed 25 mm screw: tip ends ≈ 4.6 mm below the boss top, ≈ 1.4 mm short of the floor underside → ≈ 4.5 mm in plastic. The fitted cut-down screws were not measured |
 | Pilot | Ø2.5 (suits ST2.9 in PETG/ASA) |
 | Spacer tube | 4 × printed, OD 5.5, ID 3.1, length 11.0 (section 8) |
 
@@ -316,8 +317,8 @@ Clearances in the current design:
 | SD card (Y −36.9 → −60.8) | well clear |
 
 The lid is plastic, so it does not affect reception. The steel screw at H3 is
-≈9 mm from the chip centre; check that the satellite count does not drop once
-the case is closed.
+≈9 mm from the chip centre. Checked with the case closed: the GPS works
+practically the same as with it open.
 
 **Print notes:** the window chamfer and the countersinks are 45° overhangs,
 fine when the lid is printed top face down.
@@ -391,7 +392,9 @@ inches.
 
 **Print setup:**
 - Material: PLA is fine for the fit test. For the car, use **PETG or ASA**
-  (PLA softens at 55–60 °C, which a parked car exceeds).
+  (PLA softens at 55–60 °C, which a parked car exceeds). The current parts
+  are PETG, as far as known, and the dashboard is not left in a parked
+  car, now or over the summer.
 - 0.4 mm nozzle, **0.15 mm layers**, ≥ 4 perimeters, ≥ 30 % infill. Use ≥ 4
   perimeters around the screw bosses and lid posts so the self-tapping
   screws do not split them.
@@ -412,7 +415,7 @@ plate gets too shallow.
 **First print (tray), checked:**
 - [x] USB-C cable seats fully
 - [x] Board sits flat on the bosses, USB mouth centred in the hole
-- [ ] Screws form clean threads in the bosses (not yet tested)
+- [x] The case closes and clamps with the fitted screws (3 × 30 mm, tips cut)
 
 The tray was used as the "flat" reference for the board's IMU calibration
 (`vehicle_axes.h`). A boss that stands proud would tilt the board and bake
@@ -427,7 +430,7 @@ that tilt into the calibration.
 3. Plug the display onto the female sockets until its underside rests on the
    four tubes.
 4. Place the lid. The SD notch must sit over the card side (X = 0 wall).
-5. Drive four countersunk self-tapping screws through the lid until the heads
+5. Drive the four screws (3 × 30 mm, tips cut ≈2.5 mm) through the lid until the heads
    sit flush. Hand-tighten only. Expect a ≈0.3 mm reveal between lid and
    tray.
 
@@ -435,20 +438,15 @@ that tilt into the calibration.
 
 ## 12. Open items
 
-- **Lid and spacer print and test fit:** check the window margin, SD card
-  in/out, the 0.3 mm glass gap, the reveal, and that tightening really
-  clamps the board (the board must not move on the bosses).
-- **GPS antenna:** measure the lifted chip's real position and top height
-  with calipers and update the keep-out table in section 8. After the lid
-  is fitted, compare satellites and HDOP with the case open and closed.
-- **Screws:** source 8 countersunk self-tapping screws (≈ ST2.9 × 25), check
-  the head against the Ø6.0 × 1.9 limit.
-- **Tray reprint** with the cosmetic pilot-height fix (section 7); remove the
-  stale mesh object `Fillet001 (Meshed)` from the FreeCAD file.
 - **Boss heights:** all four should read `Height = 4`, `z = −4`; verify once
   the board is screwed down.
-- **Vehicle mounting:** not part of rev A (the tray is taped to the dash for
-  testing). It is planned for a rev B redesign.
+- **GPS antenna height:** the chip top (≈ z 11.5, section 8) is still an
+  estimate, not measured.
+- **Vehicle mounting:** no dedicated mount yet. The case is held on the dash
+  with double-sided tape, and it has been used in two positions, flat and
+  tilted on the dash, each with its own calibration set in
+  `vehicle_axes.h` (see `docs/vehicle_info.md`). A mount is planned, not
+  designed.
 
 ---
 

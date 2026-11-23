@@ -65,7 +65,21 @@ typedef struct {
     // true while the GPS is missing and the speed is being guessed from the
     // accelerometer instead; the numbers are still usable, just less certain
     bool     coasting;
+
+    // the GPS side of the speed, for the diagnostic file - not in the record
+    bool     stopped;           // coasted down to a standstill and held there
+    float    since_fix_s;       // since the last fix the gate let through
+    uint32_t fixes_rejected;    // valid fixes the quality gate turned away
 } trip_stats_t;
+
+// how far a fix can be trusted - the gate in trip_update_gps and the colour
+// of the GPS tag on the panel come from the same thresholds
+typedef enum {
+    TRIP_GPS_NONE = 0,   // no fix at all
+    TRIP_GPS_POOR,       // a fix, but the gate turns it away - coasting
+    TRIP_GPS_MARGINAL,   // used, with the high speed floor
+    TRIP_GPS_GOOD,       // used, with the low speed floor
+} trip_gps_t;
 
 // wipe everything and start a fresh session
 void trip_init(void);
@@ -79,12 +93,21 @@ void trip_update_motion(const float accel_g[3], const float gyro_dps[3],
                         float pitch_deg, float roll_deg, float dt_s);
 
 // one GPS fix, whenever a fresh one turns up; works at any update rate,
-// nothing in here assumes one per second
+// nothing in here assumes one per second. a fix that does not pass the
+// quality gate (trip_gps_quality) is ignored apart from its clock
 //
 // only call this when the fix is actually new - updated_tick changed - because
 // every call restarts the between-fixes clock, and repeating the same fix
 // grinds trip_long_accel_g down to zero without any error showing
 void trip_update_gps(const gps_fix_t *fix);
+
+// where a fix stands against the gate: satellites used, hdop and the GGA
+// quality; NULL or no fix is TRIP_GPS_NONE
+trip_gps_t trip_gps_quality(const gps_fix_t *fix);
+
+// the GPS speed below which the car counts as standing still, in km/h -
+// low on a good fix, high on a poor one
+float trip_speed_floor_kmh(float hdop);
 
 // one BME680 sample, roughly every 3 seconds
 void trip_update_env(float temp_c, float press_hpa, float hum_pct);

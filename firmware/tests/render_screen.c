@@ -83,7 +83,7 @@ int main(int argc, char **argv) {
     d.peak_right_g = 0.6f;
     d.speed_kmh = 87.0f;
     d.speed_max_kmh = 132.0f;
-    d.distance_km = 45.7f;
+    d.distance_km = 123.4f;  // past 100 km, still in 100 m steps
     d.env_valid = true;
     d.temp_c = 24.6f;
     d.hum_pct = 43.0f;
@@ -93,9 +93,11 @@ int main(int argc, char **argv) {
     d.iaq_accuracy = 3;
     d.duration_s = 3737u;
     d.sd_ok = true;
+    d.gps = SCREEN_GPS_GOOD;
     d.fix_valid = true;
     d.time_valid = true;
     d.sats = 9;
+    d.hdop = 0.9f;
     d.lat_deg = 44.42681;
     d.lon_deg = 26.10253;
     d.alt_m = 87.0f;
@@ -118,6 +120,33 @@ int main(int argc, char **argv) {
     // nothing changed: nothing should go out
     screen_update(&d);
     printf("main, no change: %lu bands\n", (unsigned long)flush_all());
+
+    // a city street: a fix the gate turns away, the speed coasting, and 1 g
+    // of braking in a right bend - the dot stops at the ring and the live
+    // number stays on top of it
+    d.gps = SCREEN_GPS_POOR;
+    d.sats = 4;
+    d.hdop = 6.8f;
+    d.coasting = true;
+    d.long_g = -0.75f;
+    d.lat_g = -0.75f;
+    d.distance_km = 999.9f;
+    d.second = 19;
+    screen_update(&d);
+    flush_all();
+    write_ppm(dir, "screen_city");
+
+    // the amber middle: used, but on the high speed floor
+    d.gps = SCREEN_GPS_MARGINAL;
+    d.sats = 6;
+    d.hdop = 2.6f;
+    d.coasting = false;
+    d.long_g = 0.2f;
+    d.lat_g = 0.0f;
+    d.second = 20;
+    screen_update(&d);
+    flush_all();
+    write_ppm(dir, "screen_marginal");
 
     // the drive view with nothing known yet, before any sensor or the card has
     // said anything - not the same thing as the boot screen above

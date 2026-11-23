@@ -1,0 +1,11 @@
+# folders and files clang-format must never touch - CubeMX output and
+# unmodified vendor code; a reformat would turn a regeneration into a mess
+Core/**
+Drivers/**
+Middlewares/**
+USB_DEVICE/**
+FATFS/**
+App/drivers/**
+App/fonts/**
+newlib_lock_glue.c
+stm32_lock.h

@@ -12,6 +12,7 @@ two words that come up a lot:
               3  gps                 8  the main loop, 8b moved onto freertos
               4  pitch and roll      9  air quality through BSEC
                                      10 tuning - not done yet
+                                     11 gps and gauge
   session   one power-on, one record in SESSIONS.JSON on the card
               5      19 sep         first drive, 18 min
               6-8    28 sep-3 oct   back on the bench with the fixes from 5
@@ -614,7 +615,7 @@ relationship is one fixed 3D rotation R:
   g_car = R * g_board       (turning speed is a vector too, same R)
 
 then the two arctangents run on numbers that look like they came off a flat
-board. 9 multiplies per vector, two vectors per sample. nothing on a 180 MHz chip
+board. 9 multiplies per vector, two vectors per sample. nothing on a 168 MHz chip
 with an FPU.
 
 where R comes from: park on flat ground, read the accelerometer once. that one
@@ -1823,6 +1824,12 @@ the BOOT0 jumper is off the board now (19 sep) - the probe is the only way in.
 DFU is still in the chip, so if the probe or the header ever dies i refit the
 jumper and it comes back.
 
+since step 11 i don't need the jumper either. typing dfu on the console makes
+the firmware leave a magic number in an RTC backup register and reset; the
+first thing main() does is look for it and jump into ST's loader. so the
+closed case flashes over usb-c with dfu-util. only works with the display
+plugged in - without it no dfu device showed up.
+
 
 ## what the probe actually shows
 
@@ -2071,6 +2078,11 @@ moving time from a board that never moved.
 now one floor, TRIP_SPEED_MIN_KMH, applied where the fix enters trip.c. below
 it the speed is zero for everything downstream. 10 km/h for now, which is
 above the worst noise i have seen; a real drive settles it.
+
+step 11 changed it: the floor follows hdop now - 3 km/h on a good fix (hdop
+1.5 or less), 10 km/h at 2.5 and worse, in between in a straight line. and a
+really bad fix (under 5 satellites, hdop over 5) is not used at all, the
+speed coasts instead. still applied in one place, same lesson.
 
 the lesson: if a number is noisy, gate it once at the source. gating one
 consumer and not the others is worse than not gating at all, because the
@@ -2697,6 +2709,10 @@ PRESS lost its hPa - right-aligned it touched the gauge's right number.
 still to see: accuracy 3, a boot with no card, temperature against a
 reference in the closed case.
 
+later (nov): accuracy 3 reached, IAQ fine. the boot with no card is fine
+too. rechecked in the closed case, the 4 C offset was too much - it is 2
+now.
+
 
 ## left for later
 
@@ -2704,7 +2720,7 @@ INT1 is done - the loop is paced by the sensor now, 105 edges a second and no
 sample missed. the decimation and the aliasing from the ODR section are gone.
 
 the BME680 is done - temperature, pressure, humidity, and air quality through
-BSEC (step 9). accuracy 3 is still to be seen.
+BSEC (step 9). accuracy 3 reached.
 
 the display, the SD card and the main loop are done on the board.
 
@@ -2724,15 +2740,30 @@ together for eight minutes with nothing missed.
 freertos is done (8b) - the card write no longer costs IMU samples. BSEC is
 done (9) - IAQ on the panel, averages in the record, its state on the card.
 
-next: a short drive on the car set,
-a per-second drive log so a drive can be replayed on the mac for tuning, a
-new ml2032 (or D3 out and a CR2032), a drive with references (trip meter,
-speedo, a roundabout, a signed grade, known altitudes), the top case. and the gps needs open sky: time to first fix, altitude, and whether
-the age walk survives a proper fix. the 3 s clock offset is gone - on 4 oct
-the panel clock matched the phone to the second.
+the case is closed - tray, lid and tubes, 3 x 30 wood screws with the tips
+cut. the gps works about the same closed as open. on the dash it is held with
+double-sided tape.
+
+the short drive on the car set is done: the 8 oct fixes (car axes for trip,
+5 Hz gps) run as intended, and the speed updates well now. a new ml2032 is in
+and warm starts work again.
 
 the lateral fix is flashed - every sample now, not once a second. the car rest
 reading, 43 deg nose up on the dash, is taken both ways round on a slope
-(vehicle_info.md). since 13 oct the board is back on the table, so the flat
-one is in the header and the car one waits in a comment. the gyro offset
-does not care how the board sits, so the tray value stays.
+(vehicle_info.md). the flat set and the car set both sit in the header, one
+in a comment, swapped by hand for the table or the dash. the gyro offset does
+not care how the board sits, so the tray value stays.
+
+next, in order:
+- gps fix-quality gating and better distance in slow traffic, a per-second
+  gps diagnostic log on the card, and a rescaled g-meter dot - ideas from the
+  last drive
+- tuning the filters against logged drives (step 10)
+- a per-second drive log so a drive can be replayed on the mac
+- the pitch and roll screen for off-road
+- a proper mount for the car instead of the tape
+
+still open from before: a drive with references (trip meter, speedo, a
+roundabout, a signed grade, known altitudes), and an open-sky check of time
+to first fix and altitude. the 3 s clock offset is gone - on 4 oct the panel
+clock matched the phone to the second.

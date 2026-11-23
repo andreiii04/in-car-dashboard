@@ -22,6 +22,15 @@
 #include <stdint.h>
 #include "gfx.h"
 
+// how far the fix is trusted, for the GPS tag's colour; the disp task fills it
+// from trip's gate, so the panel and the speed use the same thresholds
+typedef enum {
+    SCREEN_GPS_NONE = 0,     // no fix - grey
+    SCREEN_GPS_POOR,         // a fix the gate turns away - red
+    SCREEN_GPS_MARGINAL,     // used, high speed floor - amber
+    SCREEN_GPS_GOOD,         // used, low speed floor - green
+} screen_gps_t;
+
 typedef struct {
     // the gauge - car axes, gravity already taken out, in g
     float long_g;           // + speeding up, - braking
@@ -50,10 +59,12 @@ typedef struct {
     uint32_t duration_s;    // since power-up
     bool     sd_ok;
 
-    // bottom strip
+    // top strip and bottom strip
+    screen_gps_t gps;
     bool    fix_valid;
     bool    time_valid;
     uint8_t sats;
+    float   hdop;
     double  lat_deg;
     double  lon_deg;
     float   alt_m;          // the baro-fused altitude, not the raw fix

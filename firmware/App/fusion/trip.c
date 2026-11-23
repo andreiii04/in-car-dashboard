@@ -22,12 +22,29 @@
 #include <math.h>
 #include <stddef.h>
 
-// below this the GPS speed is treated as zero, everywhere - the speedometer,
-// the maximum, the odometer and the acceleration estimate all read the same
-// number, so one gate covers them all. measured on a balcony at hdop 2.5: a
-// still board reported up to 8 km/h, which walked into vmax and the odometer
-// because only the odometer was gated. a real drive settles the value
-#define TRIP_SPEED_MIN_KMH 10.0f
+// the quality gate - a fix only counts when the module has enough to go on.
+// 4 satellites is the bare minimum for a fix, with no spare to catch a bad
+// one, so 5; past hdop 5 the geometry multiplies every range error by more
+// than five. quality 1 is a plain fix, 2 has EGNOS corrections in it, 6 is the
+// module guessing on its own (protocol spec p16) - the coast below does that
+// better. an empty hdop field parses as 0, so 0 means unknown, not perfect
+#define TRIP_GATE_MIN_SATS 5u
+#define TRIP_GATE_MAX_HDOP 5.0f
+
+// a fix this good gets the low speed floor, and a green GPS on the panel
+#define TRIP_GOOD_MIN_SATS 7u
+#define TRIP_GOOD_MAX_HDOP 1.5f
+
+// below the floor the GPS speed is treated as zero, everywhere - the
+// speedometer, the maximum, the odometer and moving time all read the same
+// number, so one gate covers them all. the floor follows hdop: a still board
+// showed ~2 km/h of noise at hdop 1.2 and up to 8 km/h at hdop 2.5, so 3 km/h
+// on a good fix, 10 on a poor one, a straight line in between. a fixed 10
+// threw away all the distance in slow city traffic
+#define TRIP_FLOOR_LOW_KMH   3.0f
+#define TRIP_FLOOR_HIGH_KMH  10.0f
+#define TRIP_FLOOR_HDOP_LOW  TRIP_GOOD_MAX_HDOP
+#define TRIP_FLOOR_HDOP_HIGH 2.5f
 
 // below this the odometer stops counting, so it does not creep upward while
 // the car sits at a red light
@@ -48,6 +65,12 @@
 // error grows with time, so past this the distance is frozen rather than
 // invented
 #define TRIP_COAST_MAX_S 120.0f
+
+// for this long into a gap, coasting down to zero is taken as drift and not
+// a stop - the speed sits at 0 but can rise again without the restart push.
+// a short city gap after a moving fix is almost never a real stop, and a
+// latched stop there froze the odometer until the next good fix
+#define TRIP_COAST_SOFT_S 5.0f
 
 // what counts as pulling away again after coasting down to a standstill
 #define TRIP_RESTART_G 0.05f
@@ -115,6 +138,32 @@ static void trip_carry(uint32_t *whole, float *frac) {
         *whole += (uint32_t)w;
         *frac -= w;
     }
+}
+
+trip_gps_t trip_gps_quality(const gps_fix_t *fix) {
+    if ((fix == NULL) || !fix->fix_valid) {
+        return TRIP_GPS_NONE;
+    }
+    bool quality_ok = (fix->fix_quality == 1u) || (fix->fix_quality == 2u);
+    if (!quality_ok || (fix->hdop <= 0.0f) ||
+        (fix->sats_used < TRIP_GATE_MIN_SATS) || (fix->hdop > TRIP_GATE_MAX_HDOP)) {
+        return TRIP_GPS_POOR;
+    }
+    if ((fix->sats_used >= TRIP_GOOD_MIN_SATS) && (fix->hdop <= TRIP_GOOD_MAX_HDOP)) {
+        return TRIP_GPS_GOOD;
+    }
+    return TRIP_GPS_MARGINAL;
+}
+
+float trip_speed_floor_kmh(float hdop) {
+    if (hdop <= TRIP_FLOOR_HDOP_LOW) {
+        return TRIP_FLOOR_LOW_KMH;
+    }
+    if (hdop >= TRIP_FLOOR_HDOP_HIGH) {
+        return TRIP_FLOOR_HIGH_KMH;
+    }
+    float k = (hdop - TRIP_FLOOR_HDOP_LOW) / (TRIP_FLOOR_HDOP_HIGH - TRIP_FLOOR_HDOP_LOW);
+    return TRIP_FLOOR_LOW_KMH + (k * (TRIP_FLOOR_HIGH_KMH - TRIP_FLOOR_LOW_KMH));
 }
 
 void trip_init(void) {
@@ -238,12 +287,17 @@ void trip_update_motion(const float accel_g[3], const float gyro_dps[3],
             speed_mps += accel_long_filt_g * TRIP_G_TO_MPS2 * dt_s;
             if (speed_mps <= 0.0f) {
                 speed_mps = 0.0f;
-                stopped = true;
-                restart_s = 0.0f;
+                // early in the gap this is drift, so no latch yet
+                if (coast_s >= TRIP_COAST_SOFT_S) {
+                    stopped = true;
+                    restart_s = 0.0f;
+                }
             }
         }
     }
     stats.coasting = coasting;
+    stats.stopped = stopped;
+    stats.since_fix_s = since_fix_s;
 
     float speed_kmh = speed_mps * 3.6f;
 
@@ -335,15 +389,30 @@ void trip_update_gps(const gps_fix_t *fix) {
         return;
     }
 
+    // a fix the gate turns away counts as no fix at all: since_fix_s keeps
+    // growing and the coast takes over after TRIP_GPS_STALE_S
+    if (trip_gps_quality(fix) == TRIP_GPS_POOR) {
+        stats.fixes_rejected++;
+        return;
+    }
+
     // GPS speed noise grows as the fix gets worse and it is indistinguishable
     // from real creeping, so anything under the floor is simply not movement
-    float fix_speed_kmh = (fix->speed_kmh < TRIP_SPEED_MIN_KMH) ? 0.0f : fix->speed_kmh;
+    float fix_speed_kmh = (fix->speed_kmh < trip_speed_floor_kmh(fix->hdop)) ? 0.0f
+                                                                             : fix->speed_kmh;
     float new_speed_mps = fix_speed_kmh / 3.6f;
 
     // how hard the car is really accelerating, straight from how its speed
     // changed over the last second; nothing to do with the accelerometer,
-    // which is the point
-    trip_accel_from_speed(new_speed_mps, have_gps_speed ? since_fix_s : 0.0f);
+    // which is the point. the raw speed goes in, not the floored one - with
+    // the floored one, crossing 10 km/h was a jump from 0 to 10 in a second,
+    // 0.28 g that was not there, and it tilted the attitude filter at every
+    // pull-away and stop. standing still the raw speed is only noise, so the
+    // push is 0 there
+    trip_accel_from_speed(fix->speed_kmh / 3.6f, have_gps_speed ? since_fix_s : 0.0f);
+    if (new_speed_mps <= 0.0f) {
+        long_accel_est_g = 0.0f;
+    }
 
     have_gps_speed = true;
     speed_mps = new_speed_mps;

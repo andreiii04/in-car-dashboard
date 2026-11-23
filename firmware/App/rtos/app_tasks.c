@@ -39,7 +39,10 @@
 #include "session_log.h"
 #include "session_record.h"
 #include "air_store.h"
+#include "diag_line.h"
+#include "diag_log.h"
 #include "console.h"
+#include "dfu_boot.h"
 #include "bench_cal.h"
 
 // task timing, in ms
@@ -52,9 +55,12 @@
 #define ENV_SAVE_MS      600000u  // BSEC's learned state to the card every 10 min
 #define DISP_PERIOD_MS   50u      // the gauge dot at 20 Hz; the numbers change slower anyway
 #define CON_PERIOD_MS    1000u
+#define DFU_WAIT_MS      200u     // lets the last console line reach the Mac first
 #define LOG_TICK_MS      1000u    // how often the log task looks
 #define LOG_PERIOD_MS    10000u   // rewrite the session record every 10 s
 #define LOG_RETRY_MS     5000u    // look for a card again every 5 s while there is none
+#define DIAG_PERIOD_MS   10000u   // GPSDIAG.CSV lines to the card every 10 s, halfway
+                                  // between two record writes
 #define BOOT_SCREEN_MS   2000u    // the boot screen stays up this long
 #define USB_WAIT_MS      3000u    // how long boot waits for a terminal to attach
 #define USB_POLL_MS      10u
@@ -124,6 +130,8 @@ static app_state_t log_view;       // log
 static app_rtos_t  con_rtos;       // con
 static screen_data_t    screen;    // disp - what the panel is being shown
 static session_record_t record;    // log - what the card is being sent
+static diag_row_t diag_row;        // log - this second's GPSDIAG.CSV line
+static char       diag_text[DIAG_LINE_MAX];   // log - the same, as text
 
 // ---- helpers ----------------------------------------------------------------
 
@@ -290,6 +298,7 @@ static void imu_task(void *arg) {
         imu_out.push_long_g = trip_push_long_g();
         imu_out.push_lat_g = trip_push_lat_g();
         imu_out.speed_kmh = trip_speed_kmh();
+        imu_out.gps_push_g = trip_long_accel_g();
         app_state_put_imu(&imu_out);
 
         watchdog_checkin(APP_TASK_IMU);
@@ -520,9 +529,18 @@ static void gather_screen(screen_data_t *d, const app_state_t *s) {
     d->duration_s = t->duration_s;
     d->sd_ok = s->log.stats.mounted;
 
+    // the same gate trip uses on the speed, so the tag's colour says what
+    // the speedometer is doing
+    switch (trip_gps_quality(f)) {
+    case TRIP_GPS_GOOD:     d->gps = SCREEN_GPS_GOOD;     break;
+    case TRIP_GPS_MARGINAL: d->gps = SCREEN_GPS_MARGINAL; break;
+    case TRIP_GPS_POOR:     d->gps = SCREEN_GPS_POOR;     break;
+    default:                d->gps = SCREEN_GPS_NONE;     break;
+    }
     d->fix_valid = f->fix_valid;
     d->time_valid = f->time_valid;
     d->sats = f->sats_used;
+    d->hdop = f->hdop;
     d->lat_deg = f->lat_deg;
     d->lon_deg = f->lon_deg;
     // the fused altitude, not the raw fix: GPS height wanders by tens of
@@ -599,6 +617,14 @@ static void con_task(void *arg) {
         rtos_figures(&con_rtos);
         console_report(&con_view, &con_rtos);
 
+        // dfu typed in the terminal: say so, give the line time to get out,
+        // then restart into the USB loader
+        if (usb_serial_dfu_requested()) {
+            console_report_dfu();
+            osDelay(DFU_WAIT_MS);
+            dfu_boot_request();
+        }
+
         watchdog_checkin(APP_TASK_CON);
         app_state_note_wake(APP_TASK_CON, us_since(t0));
     }
@@ -644,10 +670,50 @@ static void gather_faults(session_faults_t *f, const app_state_t *s) {
     f->gps_date_refused_year = s->gps.stats.rejected_year;
 }
 
+// this second's GPSDIAG.CSV line, out of the snapshot
+static void gather_diag(diag_row_t *r, const app_state_t *s, uint32_t now) {
+    const gps_fix_t *f = &s->gps.fix;
+    const trip_stats_t *t = &s->imu.trip;
+
+    r->session_n = session_log_session_n();
+    r->uptime_s = now / 1000u;
+    r->time_valid = f->time_valid;
+    r->year = f->year;
+    r->month = f->month;
+    r->day = f->day;
+    r->hour = f->hour;
+    r->minute = f->minute;
+    r->second = f->second;
+    r->fix_valid = f->fix_valid;
+    r->fix_quality = f->fix_quality;
+    r->sats_used = f->sats_used;
+    r->hdop = f->hdop;
+    // same order in both enums, but spelt out so a change to one can't
+    // quietly shift the other
+    switch (trip_gps_quality(f)) {
+    case TRIP_GPS_GOOD:     r->gps = DIAG_GPS_GOOD;     break;
+    case TRIP_GPS_MARGINAL: r->gps = DIAG_GPS_MARGINAL; break;
+    case TRIP_GPS_POOR:     r->gps = DIAG_GPS_POOR;     break;
+    default:                r->gps = DIAG_GPS_NONE;     break;
+    }
+    r->rmc_kmh = f->speed_kmh;
+    r->trip_kmh = s->imu.speed_kmh;
+    r->coasting = t->coasting;
+    r->stopped = t->stopped;
+    r->since_fix_s = t->since_fix_s;
+    r->distance_km = t->distance_km;
+    r->pitch_deg = s->imu.att.pitch_deg;
+    r->roll_deg = s->imu.att.roll_deg;
+    r->gps_push_g = s->imu.gps_push_g;
+}
+
 static void log_task(void *arg) {
     uint32_t next = osKernelGetTickCount();
     uint32_t last_log = HAL_GetTick();
     uint32_t last_retry = last_log;
+    // starts half a period in, so the CSV and the record never land in the
+    // same second
+    uint32_t last_diag = last_log - (DIAG_PERIOD_MS / 2u);
 
     (void)arg;
 
@@ -655,6 +721,12 @@ static void log_task(void *arg) {
         sleep_until(&next, LOG_TICK_MS);
         uint32_t t0 = DWT->CYCCNT;
         uint32_t now = HAL_GetTick();
+
+        // one GPSDIAG.CSV line a second, into RAM; the card gets them below
+        app_state_get(&log_view);
+        gather_diag(&diag_row, &log_view, now);
+        size_t diag_len = diag_line_format(diag_text, sizeof(diag_text), &diag_row);
+        diag_log_add(diag_text, diag_len);
 
         // BSEC's state, when the env task has handed one over; air_store
         // refuses it unless the card was there at boot
@@ -669,7 +741,6 @@ static void log_task(void *arg) {
             if ((now - last_log) >= LOG_PERIOD_MS) {
                 session_faults_t faults;
                 last_log = now;
-                app_state_get(&log_view);
                 gather_faults(&faults, &log_view);
                 session_record_build(&record, session_log_session_n(),
                                      &log_view.imu.trip, &log_view.imu.elev, &faults);
@@ -681,7 +752,14 @@ static void log_task(void *arg) {
             last_log = now;
         }
 
+        // with no card this throws the lines away, so RAM never fills up
+        if ((now - last_diag) >= DIAG_PERIOD_MS) {
+            last_diag = now;
+            diag_log_flush();
+        }
+
         session_log_get_stats(&log_out.stats);
+        diag_log_get_stats(&log_out.diag);
         sd_spi_get_stats(&log_out.sd);
         air_store_get_stats(&log_out.air_store);
         app_state_put_log(&log_out);

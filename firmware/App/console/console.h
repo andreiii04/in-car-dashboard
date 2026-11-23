@@ -32,4 +32,7 @@ void console_report_init(const app_boot_t *b, log_status_t log_s);
 // the once-a-second block; s comes from app_state_take, r from the kernel
 void console_report(const app_state_t *s, const app_rtos_t *r);
 
+// the last line before the restart into the USB loader
+void console_report_dfu(void);
+
 #endif // CONSOLE_H

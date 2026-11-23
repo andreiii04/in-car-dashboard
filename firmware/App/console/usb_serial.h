@@ -28,4 +28,11 @@ void usb_serial_flush(void);
 // while a terminal is open
 uint32_t usb_serial_drops(void);
 
+// bytes typed in the terminal, from the USB interrupt (CDC_Receive_FS);
+// only one word means anything for now - dfu, then Enter
+void usb_serial_rx(const uint8_t *data, uint32_t len);
+
+// true once dfu and Enter came in
+bool usb_serial_dfu_requested(void);
+
 #endif // USB_SERIAL_H

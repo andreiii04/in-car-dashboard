@@ -33,6 +33,7 @@
 #include "sd_spi.h"
 #include "session_log.h"
 #include "air_store.h"
+#include "diag_log.h"
 
 #define APP_FIX_QUEUE_LEN  8u   // ~1.6 s of fixes at 5 Hz before one is dropped
 #define APP_ENV_QUEUE_LEN  2u   // one every 3 s, so 2 is plenty
@@ -62,6 +63,7 @@ typedef struct {
     float        push_long_g;   // trip_push_long_g, the gauge dot
     float        push_lat_g;    // trip_push_lat_g
     float        speed_kmh;     // trip_speed_kmh, GPS or coasted
+    float        gps_push_g;    // trip_long_accel_g, what the attitude filter gets
     uint32_t     reads;         // samples read since boot
     uint32_t     read_errors;
     uint32_t     recoveries;    // reads forced because INT1 went quiet
@@ -105,6 +107,7 @@ typedef struct {
     log_stats_t  stats;
     sd_stats_t   sd;
     air_store_stats_t air_store;
+    diag_stats_t diag;          // GPSDIAG.CSV
 } app_log_t;
 
 // worst cases since the console last looked; every note keeps the larger

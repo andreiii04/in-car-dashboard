@@ -40,6 +40,14 @@
 #define GPS_CMD_NMEA  "PMTK314,0,1,0,1,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0"
 // PMTK220 - ms between fixes, 100-1000 (p42); 200 is 5 Hz
 #define GPS_CMD_RATE  "PMTK220,200"
+// PMTK353 - which constellations: GPS, GLONASS, Galileo, 0, BDS (p55). the
+// default is GPS + GLONASS; Galileo E1 sits on 1575.42 MHz like GPS, right
+// in the middle of the chip antenna's band, where GLONASS (~1602 MHz) is
+// outside it. GLONASS and BDS can't both be on, nor Galileo and BDS. a set
+// that differs from the module's restarts it once; the same set again only
+// gets an ACK. the baud survives a restart, only a full cold start or
+// standby resets it (p45) - sent last so a restart can't eat the two above
+#define GPS_CMD_GNSS  "PMTK353,1,1,1,0,0"
 
 // host choice - the spec gives no time for the module to switch its baud
 #define GPS_SWITCH_WAIT_MS 100u
@@ -91,6 +99,7 @@ static void gps_go_fast(void) {
     HAL_Delay(GPS_SWITCH_WAIT_MS);
     gps_send(GPS_CMD_NMEA);
     gps_send(GPS_CMD_RATE);
+    gps_send(GPS_CMD_GNSS);
 
     link_state = GPS_LINK_TRYING;
     switch_tick = HAL_GetTick();

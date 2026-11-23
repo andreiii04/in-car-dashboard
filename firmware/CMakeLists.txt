@@ -67,7 +67,10 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/storage/session_log.c
     App/storage/air_slot.c
     App/storage/air_store.c
+    App/storage/diag_line.c
+    App/storage/diag_log.c
     App/console/console.c
+    App/console/dfu_boot.c
     App/sensors/bench_cal.c
     App/rtos/app_state.c
     App/rtos/app_tasks.c

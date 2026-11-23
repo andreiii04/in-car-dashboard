@@ -207,13 +207,16 @@ gyro X read 0.13-0.26 in the car against 0.446 on the bench. kept the bench
 one - X never settles, it moves with temperature. ~0.4 deg of standing roll
 error worst case.
 
-since 13 oct the flat set is back in, the board is on the table for a while.
-the car set waits in the comment now - paste it back before the next drive.
+both sets live in vehicle_axes.h, one active and the other in a comment, and
+get swapped by hand depending on where the board sits: the flat set for the
+table, the car set for the dash. so far the case has only been used in those
+two positions, held on with double-sided tape. check which one is in before a
+drive.
 
 
 ## the temperature offset
 
-VEHICLE_TEMP_OFFSET_C, 4.0 now. the BME680 sits in its own warm pocket - its
+VEHICLE_TEMP_OFFSET_C, 2.0 now (4.0 until nov). the BME680 sits in its own warm pocket - its
 gas heater, the MCU, the LDO and the panel all warm it - so it reads high, and
 the humidity reads low because it is measured against that warmer air.
 
@@ -229,6 +232,9 @@ so both come out right on the panel and in the record.
 it depends on the install, not the car: a closed case traps more heat, so
 recheck it once the lid is on. same way - a reference temperature at the same
 time and place, compare the dew points, take the difference.
+
+the lid is on now (nov). rechecked in the closed case, 4 was too much, so it
+went down to 2.
 
 
 ## the car specs

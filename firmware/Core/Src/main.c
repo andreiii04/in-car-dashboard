@@ -30,6 +30,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "dfu_boot.h"
 
 /* USER CODE END Includes */
 
@@ -74,6 +75,7 @@ int main(void)
 {
 
   /* USER CODE BEGIN 1 */
+  dfu_boot_check();
 
   /* USER CODE END 1 */
 

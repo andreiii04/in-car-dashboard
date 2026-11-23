@@ -51,11 +51,16 @@ static void reading(float pitch, float roll, float extra_x, float extra_y,
     out[2] = cosf(pitch * DEG) * cosf(roll * DEG);
 }
 
-static gps_fix_t fix_at(float speed_kmh) {
+// a fix with the satellites and hdop handed in - the gate and the speed
+// floor both look at them
+static gps_fix_t fix_with(float speed_kmh, uint8_t sats, float hdop, uint8_t quality) {
     gps_fix_t f = { 0 };
     f.fix_valid = true;
     f.time_valid = true;
     f.speed_kmh = speed_kmh;
+    f.sats_used = sats;
+    f.hdop = hdop;
+    f.fix_quality = quality;
     f.hour = 9;
     f.minute = 30;
     f.second = 15;
@@ -63,6 +68,11 @@ static gps_fix_t fix_at(float speed_kmh) {
     f.month = 8;
     f.year = 26;
     return f;
+}
+
+// open sky: plenty of satellites, good geometry, the low speed floor
+static gps_fix_t fix_at(float speed_kmh) {
+    return fix_with(speed_kmh, 10u, 0.9f, 1u);
 }
 
 // drive for a while with the GPS reporting in once a second, the way it will
@@ -260,7 +270,8 @@ int main(void) {
     printf("GPS speed noise at a standstill\n");
     trip_init();
     for (int i = 0; i < 20; i++) {
-        gps_fix_t noise = fix_at(8.0f);          // under the floor, plausible noise
+        // the balcony case: hdop 2.5 and 8 km/h on a still board
+        gps_fix_t noise = fix_with(8.0f, 6u, 2.5f, 1u);
         trip_update_gps(&noise);
         float a[3] = { 0.0f, 0.0f, 1.0f };
         float g[3] = { 0.0f, 0.0f, 0.0f };
@@ -284,6 +295,93 @@ int main(void) {
     check("a real speed still gets through", near(trip_speed_kmh(), 50.0f, 0.5f));
     check("a real speed still sets the maximum", near(t.speed_max_kmh, 50.0f, 0.5f));
     check("a real speed still counts distance", t.distance_km > 0.2f);
+
+    // the floor follows hdop: 3 km/h on a good fix, 10 on a poor one, and a
+    // straight line between hdop 1.5 and 2.5
+    printf("the speed floor follows hdop\n");
+    check("hdop 1.0 floor is 3 km/h", near(trip_speed_floor_kmh(1.0f), 3.0f, 0.01f));
+    check("hdop 2.0 floor is halfway, 6.5 km/h", near(trip_speed_floor_kmh(2.0f), 6.5f, 0.01f));
+    check("hdop 4.0 floor is 10 km/h", near(trip_speed_floor_kmh(4.0f), 10.0f, 0.01f));
+    trip_init();
+    drive(5.0f, 0, 0, 0, 0, 0, 20.0f);          // crawling in traffic, good sky
+    trip_get(&t);
+    check("5 km/h on a good fix counts distance", t.distance_km > 0.02f);
+    trip_init();
+    for (int i = 0; i < 20; i++) {
+        gps_fix_t f = fix_with(5.0f, 6u, 2.6f, 1u);
+        trip_update_gps(&f);
+        coast(0, 0, 1.0f);
+    }
+    trip_get(&t);
+    check("5 km/h on a poor fix does not", near(t.distance_km, 0.0f, 1e-6f));
+
+    // crossing the floor used to be a jump from 0 to the floor in one fix;
+    // 9 -> 11 km/h in a second at hdop 2.5 is 0.057 g, not 0.31
+    trip_init();
+    {
+        gps_fix_t a = fix_with(9.0f, 6u, 2.5f, 1u);
+        gps_fix_t b = fix_with(11.0f, 6u, 2.5f, 1u);
+        trip_update_gps(&a);
+        coast(0, 0, 1.0f);
+        trip_update_gps(&b);
+    }
+    check("crossing the floor is no jump in the push",
+          near(trip_long_accel_g(), (2.0f / 3.6f) / 9.80665f, 0.01f));
+    trip_init();
+    for (int i = 0; i < 10; i++) {
+        gps_fix_t f = fix_at(((i % 2) == 0) ? 2.5f : 0.0f);   // noise at a standstill
+        trip_update_gps(&f);
+        coast(0, 0, 0.2f);
+    }
+    check("standing still the push is 0", near(trip_long_accel_g(), 0.0f, 1e-6f));
+
+    // the gate: a fix it turns away is no fix - since_fix_s keeps counting
+    // and the coast takes over
+    printf("the quality gate\n");
+    gps_fix_t q = fix_at(50.0f);
+    check("10 sats at hdop 0.9 is good", trip_gps_quality(&q) == TRIP_GPS_GOOD);
+    q = fix_with(50.0f, 6u, 2.6f, 1u);
+    check("6 sats at hdop 2.6 is marginal", trip_gps_quality(&q) == TRIP_GPS_MARGINAL);
+    q = fix_with(50.0f, 4u, 1.2f, 1u);
+    check("4 sats is turned away", trip_gps_quality(&q) == TRIP_GPS_POOR);
+    q = fix_with(50.0f, 9u, 5.5f, 1u);
+    check("hdop 5.5 is turned away", trip_gps_quality(&q) == TRIP_GPS_POOR);
+    q = fix_with(50.0f, 9u, 0.0f, 1u);
+    check("an empty hdop (0) is turned away", trip_gps_quality(&q) == TRIP_GPS_POOR);
+    q = fix_with(50.0f, 9u, 0.9f, 6u);
+    check("quality 6, the module guessing, is turned away", trip_gps_quality(&q) == TRIP_GPS_POOR);
+    q = fix_with(50.0f, 9u, 0.9f, 2u);
+    check("quality 2, EGNOS, is fine", trip_gps_quality(&q) == TRIP_GPS_GOOD);
+    q.fix_valid = false;
+    check("no fix is none", trip_gps_quality(&q) == TRIP_GPS_NONE);
+
+    trip_init();
+    drive(36.0f, 0, 0, 0, 0, 0, 3.0f);
+    for (int i = 0; i < 5; i++) {
+        gps_fix_t bad = fix_with(80.0f, 4u, 6.0f, 1u);   // a wild speed on a bad fix
+        trip_update_gps(&bad);
+        coast(0, 0, 1.0f);
+    }
+    trip_get(&t);
+    check("a turned-away fix is not used", near(trip_speed_kmh(), 36.0f, 0.5f));
+    check("it is counted", t.fixes_rejected == 5u);
+    check("and the coast takes over", t.coasting && (t.since_fix_s > 5.0f));
+    check("its speed never becomes the maximum", near(t.speed_max_kmh, 36.0f, 0.01f));
+
+    // a short gap after a moving fix: running down to 0 there is drift, so it
+    // must not latch the way a real stop does
+    printf("a short gap does not latch a stop\n");
+    trip_init();
+    drive(36.0f, 0, 0, 0, 0, 0, 3.0f);
+    coast(0, -0.5f, 3.5f);                       // hard braking, 0 ~2.1 s into the gap
+    trip_get(&t);
+    check("down to 0", near(trip_speed_kmh(), 0.0f, 0.01f));
+    check("but not latched yet", !t.stopped);
+    coast(0, 0.03f, 2.0f);                       // under the restart push
+    check("so it can pick up again", trip_speed_kmh() > 1.5f);
+    coast(0, -0.1f, 4.0f);                       // back down, now past 5 s
+    trip_get(&t);
+    check("past 5 s it latches as before", t.stopped && near(trip_speed_kmh(), 0.0f, 0.01f));
 
     // no fix yet and the board handled - pushed, tilted and put down again;
     // with nothing to carry on from, none of it may count as driving

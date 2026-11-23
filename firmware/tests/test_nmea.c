@@ -97,6 +97,8 @@ int main(void) {
     check("$PMTK220,1000*1F", strcmp(cmd, "$PMTK220,1000*1F\r\n") == 0);
     nmea_build_command(cmd, sizeof(cmd), "PMTK251,38400");
     check("$PMTK251,38400*27", strcmp(cmd, "$PMTK251,38400*27\r\n") == 0);
+    nmea_build_command(cmd, sizeof(cmd), "PMTK353,1,1,0,0,0");   // spec p55
+    check("$PMTK353,1,1,0,0,0*2B", strcmp(cmd, "$PMTK353,1,1,0,0,0*2B\r\n") == 0);
     nmea_build_command(cmd, sizeof(cmd),
                        "PMTK314,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0");
     check("$PMTK314,0,1,0,...*35", strcmp(cmd,

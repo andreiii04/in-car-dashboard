@@ -3,8 +3,9 @@
 //
 // - pulls bytes from uart_bus, builds them into whole sentences, hands them to
 //   the NMEA parser and keeps the newest fix
-// - the module talks on its own; the only thing ever sent to it is three
-//   commands at boot - faster baud, fewer sentences, 5 fixes a second - and
+// - the module talks on its own; the only thing ever sent to it is four
+//   commands at boot - faster baud, fewer sentences, 5 fixes a second, and
+//   GPS + GLONASS + Galileo - and
 //   if it does not answer at the new baud this falls back to 9600 and 1 Hz,
 //   which is what it does on its own
 //
@@ -56,7 +57,7 @@ typedef struct {
     uint32_t bad;         // failed the checksum - noise on the line
 
     // the boot commands; the baud one never gets an answer (spec p34), the
-    // sentence set and the fix rate should get one each
+    // sentence set, the fix rate and the constellations should get one each
     uint32_t acks_ok;       // PMTK001 with flag 3, done
     uint32_t acks_failed;   // PMTK001 with any other flag
     uint32_t switch_tries;  // times the switch to 115200 was tried

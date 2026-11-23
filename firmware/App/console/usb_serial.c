@@ -16,6 +16,7 @@
 #include "usbd_cdc_if.h"
 #include "usbd_def.h"
 #include <stdio.h>
+#include <string.h>
 
 // the device handle usb_device.c defines; it is not declared in usb_device.h
 extern USBD_HandleTypeDef hUsbDeviceFS;
@@ -30,6 +31,12 @@ static uint8_t buf[2][USB_SERIAL_BUF_SIZE];
 static uint8_t active; // the buffer printf is filling right now
 static uint16_t used;
 static uint32_t drops;
+
+// typed input: one short line, checked on Enter
+#define USB_SERIAL_RX_MAX 8u   // longer than any command; the rest is ignored
+static char rx_line[USB_SERIAL_RX_MAX];
+static uint8_t rx_len;
+static volatile bool dfu_requested;   // set in the USB interrupt, read by the con task
 
 void usb_serial_init(void) {
     active = 0;
@@ -114,4 +121,25 @@ int __io_putchar(int ch) {
         usb_serial_flush();
     }
     return ch;
+}
+
+// runs in the USB interrupt: collect one line, look at it on Enter, nothing
+// else - no printf, no kernel calls
+void usb_serial_rx(const uint8_t *data, uint32_t len) {
+    for (uint32_t i = 0; i < len; i++) {
+        char c = (char)data[i];
+        if ((c == '\r') || (c == '\n')) {
+            if ((rx_len == 3u) && (memcmp(rx_line, "dfu", 3) == 0)) {
+                dfu_requested = true;
+            }
+            rx_len = 0;
+        } else if (rx_len < USB_SERIAL_RX_MAX) {
+            rx_line[rx_len] = c;
+            rx_len++;
+        }
+    }
+}
+
+bool usb_serial_dfu_requested(void) {
+    return dfu_requested;
 }

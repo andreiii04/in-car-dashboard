@@ -40,12 +40,12 @@
 // mirror; the frame stays right-handed and X cross Y still gives Z
 //
 // provisional until the case fixes the real orientation in the car
-#define VEHICLE_X_FROM   0
-#define VEHICLE_X_SIGN   1.0f
-#define VEHICLE_Y_FROM   1
-#define VEHICLE_Y_SIGN  (-1.0f)
-#define VEHICLE_Z_FROM   2
-#define VEHICLE_Z_SIGN  (-1.0f)
+#define VEHICLE_X_FROM 0
+#define VEHICLE_X_SIGN 1.0f
+#define VEHICLE_Y_FROM 1
+#define VEHICLE_Y_SIGN (-1.0f)
+#define VEHICLE_Z_FROM 2
+#define VEHICLE_Z_SIGN (-1.0f)
 
 // turn one sensor-frame vector into a car-frame one; works for the
 // accelerometer and the gyroscope alike, they are both plain vectors
@@ -65,16 +65,16 @@ static inline void vehicle_map(const float sensor[3], float out[3]) {
 // it measures the mount's tilt, and attitude_set_mount turns it into the
 // rotation that cancels that tilt.
 //
-// FLAT SET - in use. board in the printed bottom tray (no screws, USB-C in), tray on the same
+// FLAT SET - not in use. board in the printed bottom tray (no screws, USB-C in), tray on the same
 //   wooden table as step 2, ~17-19 min warm, 3 runs of 500 samples averaged
 //   (agreed to 0.0001 g), 3 Oct 2026; raw tilt pitch +0.84, roll -0.65 deg
-#define VEHICLE_REST_ACCEL_X  (+0.01448f)
-#define VEHICLE_REST_ACCEL_Y  (-0.01117f)
-#define VEHICLE_REST_ACCEL_Z  (+0.99091f)
+// #define VEHICLE_REST_ACCEL_X  (+0.01448f)
+// #define VEHICLE_REST_ACCEL_Y  (-0.01117f)
+// #define VEHICLE_REST_ACCEL_Z  (+0.99091f)
 // the step 2 set (-0.00002, 0.00530, 0.98941) was the bare board resting on
 // its solder tails, not parallel to the table - it read +0.9 / -1.3 in the tray
 //
-// CAR SET - board on the dash, front edge forward, 4 Oct 2026. parked
+// CAR SET - in use. board on the dash, front edge forward, 4 Oct 2026. parked
 // on a slight slope, so measured both ways round on the same spot and the two
 // directions averaged - the slope flips sign, the mount does not:
 //   front up the slope    +0.71401 +0.02540 +0.69531   pitch 45.74 roll 2.09
@@ -82,9 +82,9 @@ static inline void vehicle_map(const float sensor[3], float out[3]) {
 //   2 + 3 runs of 500, agreed to 0.0004 g; slope came out 2.4 deg pitch, 0.4
 //   roll. mount: 43.4 deg nose up, 2.5 deg roll. the axis map above does not
 //   change with that tilt; only these three numbers do
-// #define VEHICLE_REST_ACCEL_X   0.68318f
-// #define VEHICLE_REST_ACCEL_Y   0.03163f
-// #define VEHICLE_REST_ACCEL_Z   0.72270f
+#define VEHICLE_REST_ACCEL_X 0.68318f
+#define VEHICLE_REST_ACCEL_Y 0.03163f
+#define VEHICLE_REST_ACCEL_Z 0.72270f
 
 // what the gyroscope reads while standing perfectly still, in deg/s, again
 // after vehicle_map. this one does not care how the board sits, so the bench
@@ -97,9 +97,9 @@ static inline void vehicle_map(const float sensor[3], float out[3]) {
 // -0.33 deg of roll and +0.12 of pitch left over in the tray. X moves with
 // temperature (+0.42 cold to +0.61 warm in step 2), so it still carries
 // ~0.2 dps of doubt, about 0.4 deg of standing error
-#define VEHICLE_GYRO_BIAS_X    0.4460f
-#define VEHICLE_GYRO_BIAS_Y   -0.5069f
-#define VEHICLE_GYRO_BIAS_Z    0.1804f
+#define VEHICLE_GYRO_BIAS_X 0.4460f
+#define VEHICLE_GYRO_BIAS_Y -0.5069f
+#define VEHICLE_GYRO_BIAS_Z 0.1804f
 
 // ---------------------------------------------------------------------------
 // 3. car specs - an Audi A4 B6 Avant 1.8T 190hp quattro, 2004, 6-speed
@@ -109,17 +109,17 @@ static inline void vehicle_map(const float sensor[3], float out[3]) {
 // ---------------------------------------------------------------------------
 //
 // used in the maths:
-#define VEHICLE_TRACK_M          1.527f  // 1528 mm front, 1526 mm rear - averaged
-#define VEHICLE_COG_HEIGHT_M     0.53f   // estimate, typical for a low passenger car
-#define VEHICLE_WHEELBASE_M      2.65f   // 2650 mm
-#define VEHICLE_COG_TO_REAR_M    1.54f   // estimate, 0.58 x wheelbase from the rear
-#define VEHICLE_TURN_RADIUS_M    5.55f   // 11.1 m turning circle, so half of it
+#define VEHICLE_TRACK_M       1.527f // 1528 mm front, 1526 mm rear - averaged
+#define VEHICLE_COG_HEIGHT_M  0.53f  // estimate, typical for a low passenger car
+#define VEHICLE_WHEELBASE_M   2.65f  // 2650 mm
+#define VEHICLE_COG_TO_REAR_M 1.54f  // estimate, 0.58 x wheelbase from the rear
+#define VEHICLE_TURN_RADIUS_M 5.55f  // 11.1 m turning circle, so half of it
 
 // written into the log for context, not used in any calculation:
-#define VEHICLE_MASS_KG          1650.0f // kerb is 1530; this is with driver + passenger
-#define VEHICLE_LENGTH_M         4.548f
-#define VEHICLE_WIDTH_M          1.772f
-#define VEHICLE_HEIGHT_M         1.428f
+#define VEHICLE_MASS_KG  1650.0f // kerb is 1530; this is with driver + passenger
+#define VEHICLE_LENGTH_M 4.548f
+#define VEHICLE_WIDTH_M  1.772f
+#define VEHICLE_HEIGHT_M 1.428f
 
 // ---------------------------------------------------------------------------
 // limits worked out from the specs above
@@ -128,7 +128,7 @@ static inline void vehicle_map(const float sensor[3], float out[3]) {
 // how much sideways g it takes to lift the inside wheels; this is the static
 // stability factor, track over twice the centre of gravity height. a normal
 // car lands near 1.4, a tall SUV near 1.1 - lower means it tips sooner
-#define VEHICLE_ROLLOVER_LIMIT_G  (VEHICLE_TRACK_M / (2.0f * VEHICLE_COG_HEIGHT_M))
+#define VEHICLE_ROLLOVER_LIMIT_G (VEHICLE_TRACK_M / (2.0f * VEHICLE_COG_HEIGHT_M))
 
 #define VEHICLE_RAD_TO_DEG 57.29577951f
 
@@ -169,8 +169,9 @@ static inline float vehicle_max_yaw_rate_dps(float speed_kmh) {
 // heater, the MCU, the LDO and the panel. BSEC takes it off the temperature
 // and works the humidity out again, so both come out right. measured once,
 // 13 Oct 2026 on the balcony in the open tray: 18.0 C against 14 C outside,
-// with the dew points agreeing. recheck in the closed case
-#define VEHICLE_TEMP_OFFSET_C 4.0f
+// with the dew points agreeing. rechecked in the closed case, nov 2026 - 4 was
+// too much there, so 2
+#define VEHICLE_TEMP_OFFSET_C 2.0f
 
 // ---- local time ----------------------------------------------------------------
 //
@@ -181,6 +182,6 @@ static inline float vehicle_max_yaw_rate_dps(float speed_kmh) {
 // Romania is UTC+2 in winter and UTC+3 in summer, so this gets edited twice a
 // year. no DST rule in firmware on purpose - it would be a calendar to
 // maintain for a number i can change in one line
-#define VEHICLE_UTC_OFFSET_MIN 120   // +2 h, winter time
+#define VEHICLE_UTC_OFFSET_MIN 120 // +2 h, winter time
 
 #endif // VEHICLE_AXES_H
