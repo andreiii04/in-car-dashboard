@@ -8,6 +8,9 @@ datasheets/
 # Bosch BSEC2 - closed source under Bosch's licence, the README says how to get it
 firmware/App/drivers/bsec/
 
+# copies of the SD card before a clean-up - drive logs with positions, kept on disk
+sd_backups/
+
 # docs - the case note, the car numbers, my notes, the pictures and the BOM are public
 docs/*
 !docs/dash_case.md

@@ -64,6 +64,8 @@ typedef struct {
     float        push_lat_g;    // trip_push_lat_g
     float        speed_kmh;     // trip_speed_kmh, GPS or coasted
     float        gps_push_g;    // trip_long_accel_g, what the attitude filter gets
+    float        pressure_hpa;  // the last pressure handed to elevation
+    float        lever_g;       // lever_peak_g, biggest lever arm correction last second
     uint32_t     reads;         // samples read since boot
     uint32_t     read_errors;
     uint32_t     recoveries;    // reads forced because INT1 went quiet

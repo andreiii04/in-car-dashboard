@@ -32,6 +32,7 @@
 #include "attitude.h"
 #include "trip.h"
 #include "elevation.h"
+#include "lever.h"
 #include "lcd.h"
 #include "gfx.h"
 #include "screen.h"
@@ -59,6 +60,8 @@
 #define LOG_TICK_MS      1000u    // how often the log task looks
 #define LOG_PERIOD_MS    10000u   // rewrite the session record every 10 s
 #define LOG_RETRY_MS     5000u    // look for a card again every 5 s while there is none
+#define LOG_BOOT_TRIES   4u       // the first mount can come back not ready - try a few times
+#define LOG_BOOT_WAIT_MS 250u     // wait between boot mount tries
 #define DIAG_PERIOD_MS   10000u   // GPSDIAG.CSV lines to the card every 10 s, halfway
                                   // between two record writes
 #define BOOT_SCREEN_MS   2000u    // the boot screen stays up this long
@@ -209,6 +212,9 @@ static void imu_tick(uint32_t dt_ms) {
     // same numbers the filter just used. handing it the board's own axes left
     // 0.69 g of gravity on the forward axis at the 43.4 deg dash mount
     attitude_get_car_axes(accel, gyro);
+    // and with the dash's lever arm taken off, so it sees what the middle of
+    // the car feels - the attitude filter above keeps the sample as read
+    lever_correct(accel, gyro, dt_s);
     trip_update_motion(accel, gyro, att.pitch_deg, att.roll_deg, dt_s);
 
     // tell the filter how hard the car is pushing, every sample - trip works
@@ -281,7 +287,11 @@ static void imu_task(void *arg) {
                 trip_update_air(env.air.iaq, env.air.eco2_ppm, env.air.bvoc_ppm,
                                 env.air.iaq_accuracy);
             }
-            elev_update(env.sample.pressure_hpa, latest.fix_valid, latest.altitude_m, dt_s);
+            // the GPS height only counts on a strong fix - it walks off by
+            // tens of metres on a weak one, the barometer carries it meanwhile
+            bool gps_ok = latest.fix_valid && elev_gps_usable(latest.hdop, latest.sats_used);
+            elev_update(env.sample.pressure_hpa, gps_ok, latest.altitude_m, dt_s);
+            imu_out.pressure_hpa = env.sample.pressure_hpa;
         }
 
 #if BENCH_CAL
@@ -299,6 +309,7 @@ static void imu_task(void *arg) {
         imu_out.push_lat_g = trip_push_lat_g();
         imu_out.speed_kmh = trip_speed_kmh();
         imu_out.gps_push_g = trip_long_accel_g();
+        imu_out.lever_g = lever_peak_g();
         app_state_put_imu(&imu_out);
 
         watchdog_checkin(APP_TASK_IMU);
@@ -705,6 +716,11 @@ static void gather_diag(diag_row_t *r, const app_state_t *s, uint32_t now) {
     r->pitch_deg = s->imu.att.pitch_deg;
     r->roll_deg = s->imu.att.roll_deg;
     r->gps_push_g = s->imu.gps_push_g;
+    r->gps_alt_m = f->altitude_m;
+    r->pressure_hpa = s->imu.pressure_hpa;
+    r->alt_m = s->imu.elev.altitude_m;
+    r->alt_gps = s->imu.elev.gps_used;
+    r->lever_g = s->imu.lever_g;
 }
 
 static void log_task(void *arg) {
@@ -831,6 +847,7 @@ void app_boot(void) {
     }
     trip_init();
     elev_init();
+    lever_init(VEHICLE_SENSOR_X_M, VEHICLE_SENSOR_Y_M, VEHICLE_SENSOR_Z_M);
 
     // the display: the ID gate first, then the full init, then the boot
     // screen while the backlight fades up. the gate is advisory - this module
@@ -848,8 +865,14 @@ void app_boot(void) {
     }
 
     // the card: mount, open the file, claim this drive's record. no card
-    // detect pin, so a missing card is just a failed init, retried by log
+    // detect pin, so a missing card is just a failed init, retried by log.
+    // a card that is not ready yet gets a few more goes here, so BSEC's state
+    // below is loaded off it
     log_out.status = session_log_init();
+    for (uint32_t i = 1u; (i < LOG_BOOT_TRIES) && (log_out.status == LOG_ERR_CARD); i++) {
+        osDelay(LOG_BOOT_WAIT_MS);
+        log_out.status = session_log_init();
+    }
 
     // BSEC: the learned state off the card first, then the library - Bosch's
     // order is config, state, outputs. no card means it starts from scratch

@@ -57,6 +57,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/fusion/attitude.c
     App/fusion/trip.c
     App/fusion/elevation.c
+    App/fusion/lever.c
     App/console/usb_serial.c
     App/display/lcd.c
     App/display/gfx.c

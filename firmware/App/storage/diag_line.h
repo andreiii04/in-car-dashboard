@@ -19,7 +19,7 @@
 
 // longest line diag_line_format can make, terminator included; the widest
 // case is measured in tests/test_diag_line.c
-#define DIAG_LINE_MAX 160u
+#define DIAG_LINE_MAX 192u
 
 // what the gate said about the fix, same order as trip_gps_t
 typedef enum {
@@ -56,6 +56,14 @@ typedef struct {
     float      pitch_deg;
     float      roll_deg;
     float      gps_push_g;      // forward push from the GPS speed, what the filter gets
+
+    // the altitude, to replay the elevation filter on the mac
+    float      gps_alt_m;       // GGA height, raw
+    float      pressure_hpa;    // the last pressure elevation got
+    float      alt_m;           // elevation's combined figure, what the panel shows
+    bool       alt_gps;         // that figure leaned on the GPS height last time
+
+    float      lever_g;         // biggest lever arm correction over the last second
 } diag_row_t;
 
 // the header row, newline included

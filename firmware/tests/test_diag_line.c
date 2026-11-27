@@ -44,7 +44,7 @@ int main(void) {
     const char *head = diag_line_header();
     check("starts with the session", strncmp(head, "session,", 8) == 0);
     check("ends in a newline", head[strlen(head) - 1u] == '\n');
-    check("17 columns", commas(head) == 16);
+    check("22 columns", commas(head) == 21);
 
     printf("an ordinary second in the city\n");
     memset(&r, 0, sizeof(r));
@@ -69,11 +69,16 @@ int main(void) {
     r.pitch_deg = -1.5f;
     r.roll_deg = 0.8f;
     r.gps_push_g = -0.12f;
+    r.gps_alt_m = 84.3f;
+    r.pressure_hpa = 1003.42f;
+    r.alt_m = 81.7f;
+    r.alt_gps = true;
+    r.lever_g = 0.031f;
     n = diag_line_format(line, sizeof(line), &r);
     check("formatted", n > 0u);
     check("the exact text", strcmp(line,
           "53,3725,2026-11-07T15:24:56Z,1,1,6,2.60,marginal,23.4,23.4,0,0,0.2,"
-          "87.125,-1.5,0.8,-0.120\n") == 0);
+          "87.125,-1.5,0.8,-0.120,84.3,1003.42,81.7,1,0.031\n") == 0);
     check("as many fields as the header", commas(line) == commas(head));
     check("length is what it returned", n == strlen(line));
 
@@ -108,6 +113,11 @@ int main(void) {
     r.pitch_deg = -1e9f;
     r.roll_deg = -1e9f;
     r.gps_push_g = -1e9f;
+    r.gps_alt_m = -1e9f;
+    r.pressure_hpa = 1e9f;
+    r.alt_m = -1e9f;
+    r.alt_gps = true;
+    r.lever_g = 1e9f;
     n = diag_line_format(line, sizeof(line), &r);
     printf("  widest line is %u bytes of %u\n", (unsigned)n, (unsigned)DIAG_LINE_MAX);
     check("fits in DIAG_LINE_MAX", (n > 0u) && (n < DIAG_LINE_MAX));

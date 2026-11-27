@@ -82,9 +82,9 @@ static inline void vehicle_map(const float sensor[3], float out[3]) {
 //   2 + 3 runs of 500, agreed to 0.0004 g; slope came out 2.4 deg pitch, 0.4
 //   roll. mount: 43.4 deg nose up, 2.5 deg roll. the axis map above does not
 //   change with that tilt; only these three numbers do
-#define VEHICLE_REST_ACCEL_X 0.68318f
-#define VEHICLE_REST_ACCEL_Y 0.03163f
-#define VEHICLE_REST_ACCEL_Z 0.72270f
+#define VEHICLE_REST_ACCEL_X 0.79427f
+#define VEHICLE_REST_ACCEL_Y 0.02567f
+#define VEHICLE_REST_ACCEL_Z 0.59875f
 
 // what the gyroscope reads while standing perfectly still, in deg/s, again
 // after vehicle_map. this one does not care how the board sits, so the bench
@@ -114,6 +114,14 @@ static inline void vehicle_map(const float sensor[3], float out[3]) {
 #define VEHICLE_WHEELBASE_M   2.65f  // 2650 mm
 #define VEHICLE_COG_TO_REAR_M 1.54f  // estimate, 0.58 x wheelbase from the rear
 #define VEHICLE_TURN_RADIUS_M 5.55f  // 11.1 m turning circle, so half of it
+
+// where the board sits from the centre of gravity, car axes (X forward, Y left,
+// Z up), for the lever arm correction. a guess until measured in the car - cog
+// 1.11 m behind the front axle and 0.53 m up, the dash ~0.4 m behind the axle
+// and ~1.0 m up. all three 0 switches the correction off
+#define VEHICLE_SENSOR_X_M 0.7f
+#define VEHICLE_SENSOR_Y_M 0.0f
+#define VEHICLE_SENSOR_Z_M 0.5f
 
 // written into the log for context, not used in any calculation:
 #define VEHICLE_MASS_KG  1650.0f // kerb is 1530; this is with driver + passenger

@@ -170,6 +170,38 @@ int main(void) {
     check("settled once the GPS stopped walking", e.settled);
     check("the start shows where it began", e.seed_m < -200.0f);
 
+    printf("which fixes may move the altitude\n");
+    check("HDOP 1.2 at 9 sats is used", elev_gps_usable(1.2f, 9u));
+    check("HDOP 2.0 at 7 sats is used, the edge", elev_gps_usable(2.0f, 7u));
+    check("HDOP 2.1 is refused", !elev_gps_usable(2.1f, 9u));
+    check("6 sats are refused", !elev_gps_usable(1.0f, 6u));
+    check("an empty HDOP is refused", !elev_gps_usable(0.0f, 9u));
+
+    // 13 Oct balcony: pressure still, GPS height walking 58 -> 100 m at 5-6
+    // sats and HDOP 2.5-8.6; gated the way the imu task gates it, the altitude
+    // must stay where the good fixes put it
+    printf("a poor fix walking off on a still board\n");
+    elev_init();
+    hold(SEA, elev_gps_usable(1.2f, 9u), 58.0f, (int)ELEV_SEED_FIXES);
+    for (int i = 0; i < 300; i++) {
+        float gps_alt = 58.0f + (42.0f * (float)i / 299.0f);
+        float hdop = 2.5f + (6.1f * (float)(i % 10) / 9.0f);
+        hold(SEA, elev_gps_usable(hdop, 5u + (unsigned)(i % 2)), gps_alt, 1);
+    }
+    elev_get(&e);
+    check("the altitude stays on the good start", near(e.altitude_m, 58.0f, 0.5f));
+    check("and says the GPS was not used", !e.gps_used);
+
+    printf("the start waits for good fixes\n");
+    elev_init();
+    hold(SEA, elev_gps_usable(4.0f, 5u), 300.0f, 20);
+    elev_get(&e);
+    check("poor fixes never seed it", !e.valid);
+    hold(SEA, elev_gps_usable(1.4f, 8u), 80.0f, (int)ELEV_SEED_FIXES);
+    elev_get(&e);
+    check("good ones do, at their height", e.valid && near(e.altitude_m, 80.0f, 0.01f));
+    check("and the GPS shows as used", e.gps_used);
+
     printf("bad inputs are ignored\n");
     elev_init();
     hold(SEA, 1, 100.0f, (int)ELEV_SEED_FIXES);

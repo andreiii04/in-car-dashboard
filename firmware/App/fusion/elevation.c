@@ -65,6 +65,7 @@ static float loss_m;
 static float gap_filt_m;     // GPS minus the combined figure, smoothed
 static float settle_s;       // how long the gap has stayed small
 static bool  settled;
+static bool  gps_used;       // the last update took the GPS height
 
 // pressure to height, standard atmosphere; the answer is off by however far
 // today's weather is from average, but that error is the same from one sample
@@ -72,6 +73,10 @@ static bool  settled;
 static float elev_from_pressure(float pressure_hpa) {
     return ELEV_SCALE_M *
            (1.0f - powf(pressure_hpa / ELEV_SEA_LEVEL_HPA, ELEV_EXPONENT));
+}
+
+bool elev_gps_usable(float hdop, unsigned sats_used) {
+    return (hdop > 0.0f) && (hdop <= ELEV_GPS_MAX_HDOP) && (sats_used >= ELEV_GPS_MIN_SATS);
 }
 
 void elev_init(void) {
@@ -88,6 +93,7 @@ void elev_init(void) {
     gap_filt_m = 0.0f;
     settle_s = 0.0f;
     settled = false;
+    gps_used = false;
 }
 
 void elev_update(float pressure_hpa, bool gps_valid, float gps_altitude_m,
@@ -95,6 +101,7 @@ void elev_update(float pressure_hpa, bool gps_valid, float gps_altitude_m,
     if ((pressure_hpa <= 0.0f) || (dt_s <= 0.0f)) {
         return;
     }
+    gps_used = gps_valid;
 
     float baro_m = elev_from_pressure(pressure_hpa);
 
@@ -175,4 +182,5 @@ void elev_get(elevation_t *out) {
     out->valid = seeded;
     out->settled = settled;
     out->counting = have_baro_prev;
+    out->gps_used = gps_used;
 }
