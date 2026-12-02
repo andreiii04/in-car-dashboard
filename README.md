@@ -47,7 +47,7 @@ Protection on the 5 V input: a series Schottky against reverse polarity, a TVS d
 
 <p>
   <img src="docs/3Dtop.jpeg" width="49%" alt="Board, side view">
-  <img src="docs/3Dbottom.jpeg" width="49%" alt="Board, bottom view, with the IMU on the underside">
+  <img src="docs/3Dbottom.jpeg" width="49%" alt="Board as made, bottom view, with the IMU on the underside">
 </p>
 
 **Display mounting.** The display module is not soldered to the board and does not appear in the renders: female 2.54 mm sockets are soldered into all 18 LCD1 positions (the 14-pin display and touch row and the 4-pin SD row), and male headers on the module's own PCB plug into them, so the screen stacks face-up on top of the main board and can be lifted off. The board's four M3 holes match the module's 44 × 76.08 mm hole pattern, so one set of screws through the lid clamps the display, printed spacer tubes and board together (see Case).
@@ -76,7 +76,7 @@ Sources (FreeCAD 1.1): [`bottom_tray.FCStd`](hardware/case/bottom_tray.FCStd), [
 
 - **No copper keepout under the GPS antenna** *(fixed in the files)*. The antenna's datasheet asks for a copper-free corner on all layers; on the boards as made it was missed. With solid copper underneath, the module heard nothing, so on the assembled board the chip antenna is lifted about 1 cm above its pads on two wire stubs; it fixes with 9–16 satellites that way. The KiCad files here already carry the keepout, a 13.2 × 20 mm copper-free area on all four layers under the antenna, so the layout picture above shows the corrected board.
 - **The display module never drives its SDO line,** so register reads return `0xFF`. The firmware treats the ID check as advisory; writes work normally.
-- **The IMU sits on the underside of the board,** so the firmware's axis map flips two axes. This is by design, but it surprises anyone reading raw values.
+- **The IMU sits on the underside of the board** *(moved in the files)*. On the boards as made it is on the underside, so the firmware's axis map flips two axes, which surprises anyone reading raw values. The KiCad files now put it and its two decoupling capacitors on the top side, leaving the bottom clear; a board made from them needs a different axis map (see `firmware/App/fusion/vehicle_axes.h`).
 - **A watchdog reset starts a new session record.** The firmware cannot tell a reset from a fresh power-on, so one drive would end up as two records. The reset cause is printed on the console at boot; the record block has no room left for a flag yet.
 - **The USB bootloader needs the display plugged in.** Without the module on its sockets, `dfu` restarts the board but no DFU device appears, most likely because the bootloader takes the floating display SPI pins for another boot interface.
 - **I2C can hang after a debugger reset.** An attach that resets the MCU mid-transfer can leave a sensor holding SDA low, which reads as both sensors failing at once. A full power cycle clears it; clocking the bus free before I2C init is not written yet.

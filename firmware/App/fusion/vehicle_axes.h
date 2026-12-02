@@ -40,6 +40,9 @@
 // mirror; the frame stays right-handed and X cross Y still gives Z
 //
 // provisional until the case fixes the real orientation in the car
+//
+// for a board built from the current KiCad files (IMU on the top side):
+//   X sign -1, Y sign -1, Z sign +1
 #define VEHICLE_X_FROM 0
 #define VEHICLE_X_SIGN 1.0f
 #define VEHICLE_Y_FROM 1

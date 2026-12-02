@@ -53,6 +53,16 @@ it wrong.
 none of this is about how the board gets mounted in the car. it is only about
 which side of the PCB the chip sits on.
 
+that is the board as made. the KiCad files now put the IMU on the top side, so
+the bottom is clear, and the chip there is a 180 degree turn about the vertical
+axis from this one. a board built from them needs
+
+  car X = - sensor X
+  car Y = - sensor Y
+  car Z = + sensor Z
+
+still (-1)(-1)(+1) = +1, a rotation.
+
 
 ## checking it
 

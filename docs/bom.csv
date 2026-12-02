@@ -21,7 +21,7 @@ R1,1,10k,Yageo,AC0603JR-0710KL,"Resistor 10k 5%, 0603",Resistor_SMD:R_0603_1608M
 "R6,R7",2,1k,Yageo,RC0603FR-071KL,"Resistor 1k 1%, 0603",Resistor_SMD:R_0603_1608Metric,
 TV1,1,SMBJ5.0A,,SMBJ5.0A,"TVS diode 5V unidirectional 600W, SMB",tvs_diode:SMB_L4.6-W3.6-LS5.3-RD,
 U1,1,MCP1825ST-3302E,Microchip,MCP1825ST-3302E/DB,"LDO 3.3V 500mA, SOT-223",Package_TO_SOT_SMD:SOT-223-3_TabPin2,
-U2,1,LSM6DSOTR,STMicroelectronics,LSM6DSOTR,"6-axis IMU, LGA-14",accelerometer_gyro:LGA-14_L3.0-W2.5-P0.50-TL,on the underside of the board
+U2,1,LSM6DSOTR,STMicroelectronics,LSM6DSOTR,"6-axis IMU, LGA-14",accelerometer_gyro:LGA-14_L3.0-W2.5-P0.50-TL,on the top side (underside on the boards as made)
 U3,1,BME680,Bosch Sensortec,BME680,"Gas, pressure, humidity and temperature sensor, LGA-8",env_sensor:LGA-8_L3.0-W3.0-P0.80-TR,
 U4,1,L76L-M33,Quectel,L76L-M33,GPS + GLONASS module,RF_GPS:Quectel_L76,
 U6,1,GPS ANT-1 Chip,,GPS ANT-1 Chip,GPS chip antenna 1575.42 MHz,gps_antenna:GPS_ANT-1_Chip_SMD,"lifted ~1 cm above its pads, see README"
