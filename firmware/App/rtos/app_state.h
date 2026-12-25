@@ -101,6 +101,8 @@ typedef struct {
     uint32_t bands;
     uint32_t bytes;
     uint32_t errors;
+    uint8_t  view;       // view_t - which screen is up
+    uint8_t  view_mode;  // view_mode_t - auto, or forced from the console
 } app_disp_t;
 
 // log task, every second

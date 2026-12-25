@@ -5,6 +5,10 @@
 //   distance down the left, air down the right, the wall clock and the time
 //   since power-up across the top, and the GPS across the bottom; landscape,
 //   320 x 240
+// - screen 2, the off-road view: two dials, pitch on the left with the car
+//   from the side, roll on the right with the car from behind; car and ground
+//   tilt by the angle, the number says how much; speed and altitude along the
+//   bottom. view.c decides which of the two is up
 // - takes plain numbers in, works out what changed, and tells gfx which
 //   rectangles to repaint; gfx then calls screen_paint for each band
 // - no HAL and no sensor types in here, so the whole layout renders on the
@@ -39,6 +43,14 @@ typedef struct {
     float peak_brake_g;     // hardest braking, as a positive number
     float peak_left_g;      // hardest left bend, positive
     float peak_right_g;     // hardest right bend, positive
+
+    // screen 2 - the attitude filter's angles and the drive's peaks
+    float pitch_deg;        // + nose up
+    float roll_deg;         // + right side down
+    float pitch_up_deg;     // peaks, all positive
+    float pitch_down_deg;
+    float roll_left_deg;    // left side down
+    float roll_right_deg;
 
     // left column
     float    speed_kmh;
@@ -81,6 +93,9 @@ void screen_show_boot(void);
 
 // switch to the drive view; everything gets repainted
 void screen_show_main(void);
+
+// switch to the off-road view; everything gets repainted
+void screen_show_offroad(void);
 
 // hand over fresh numbers; only what changed gets marked for repaint
 void screen_update(const screen_data_t *d);

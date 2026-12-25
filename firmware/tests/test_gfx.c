@@ -103,6 +103,28 @@ static void paint(const gfx_rect_t *band) {
         gfx_draw_rect(-5, -5, 30, 30, GFX_RED);          // partly off screen
         gfx_fill_circle(315, 235, 20, GFX_GREEN);        // partly off screen
         break;
+    case 6:
+        gfx_fill_rect(0, 0, GFX_W, GFX_H, GFX_BLACK);
+        gfx_line(10, 10, 50, 10, GFX_RED);       // flat
+        gfx_line(140, 140, 100, 100, GFX_RED);   // 45 deg, drawn backwards, over bands
+        gfx_line(200, 50, 205, 90, GFX_RED);     // steep, crosses three bands
+        break;
+    case 7: {
+        // corners in 1/16 px
+        static const int16_t square[] = { 20 * 16, 20 * 16, 60 * 16, 20 * 16,
+                                          60 * 16, 50 * 16, 20 * 16, 50 * 16 };
+        static const int16_t tri[] = { 100 * 16, 100 * 16, 180 * 16, 100 * 16, 100 * 16, 180 * 16 };
+        static const int16_t diamond[] = { 250 * 16, 80 * 16, 290 * 16, 120 * 16,
+                                           250 * 16, 160 * 16, 210 * 16, 120 * 16 };
+        static const int16_t corner[] = { -20 * 16, -20 * 16, 10 * 16, -20 * 16,
+                                          10 * 16, 10 * 16, -20 * 16, 10 * 16 };
+        gfx_fill_rect(0, 0, GFX_W, GFX_H, GFX_BLACK);
+        gfx_fill_poly(square, 4, GFX_BLUE);
+        gfx_fill_poly(tri, 3, GFX_GREEN);
+        gfx_fill_poly(diamond, 4, GFX_RED);
+        gfx_fill_poly(corner, 4, GFX_WHITE);    // mostly off screen, negative corners
+        break;
+    }
     default:
         break;
     }
@@ -220,6 +242,40 @@ int main(void) {
     reset_fb();
     gfx_invalidate(400, 400, 10, 10);
     check("off-screen mark ignored", !gfx_dirty());
+
+    // lines: one pixel per step along the longer axis, ends included
+    scene = 6;
+    reset_fb();
+    gfx_invalidate_all();
+    flush_all();
+    check("three lines are 41 px each", count_color(GFX_RED) == 3u * 41u);
+    int diag = 1;
+    for (int i = 0; i <= 40; i++) {
+        if (fb[100 + i][100 + i] != GFX_RED) {
+            diag = 0;
+        }
+    }
+    check("45 deg line is the exact diagonal, across bands", diag);
+    check("steep line ends where asked", fb[50][200] == GFX_RED && fb[90][205] == GFX_RED);
+
+    // polygons: a pixel is in when its centre is; areas from geometry
+    scene = 7;
+    reset_fb();
+    gfx_invalidate_all();
+    flush_all();
+    check("40 x 30 square is exactly 1200 px", count_color(GFX_BLUE) == 40u * 30u);
+    check("square starts and ends on the corners",
+          fb[20][20] == GFX_BLUE && fb[49][59] == GFX_BLUE && fb[50][59] == GFX_BLACK &&
+          fb[49][60] == GFX_BLACK);
+    area = count_color(GFX_GREEN);
+    printf("  triangle area %.0f against 80 x 80 / 2 = 3200\n", area);
+    check("triangle within 3% of its area", fabs(area - 3200.0) / 3200.0 < 0.03);
+    area = count_color(GFX_RED);
+    printf("  diamond area %.0f against 2 x 40^2 = 3200\n", area);
+    check("turned square within 3% of its area", fabs(area - 3200.0) / 3200.0 < 0.03);
+    check("turned square symmetric left/right",
+          fb[120][215] == GFX_RED && fb[120][284] == GFX_RED && fb[90][250] == GFX_RED);
+    check("negative corners clipped, 10 x 10 left", count_color(GFX_WHITE) == 100u);
 
     printf("\n%s\n", fails ? "FAILURES" : "all checks passed");
     return fails ? 1 : 0;

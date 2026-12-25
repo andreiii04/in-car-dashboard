@@ -36,6 +36,7 @@
 #include "lcd.h"
 #include "gfx.h"
 #include "screen.h"
+#include "view.h"
 #include "sd_spi.h"
 #include "session_log.h"
 #include "session_record.h"
@@ -524,6 +525,14 @@ static void gather_screen(screen_data_t *d, const app_state_t *s) {
     d->peak_left_g = t->accel_peak_left_g;
     d->peak_right_g = fabsf(t->accel_peak_right_g);
 
+    // screen 2: the filter's angles, and the drive's peaks as sizes
+    d->pitch_deg = s->imu.att.pitch_deg;
+    d->roll_deg = s->imu.att.roll_deg;
+    d->pitch_up_deg = t->pitch_max_up_deg;
+    d->pitch_down_deg = fabsf(t->pitch_max_down_deg);
+    d->roll_left_deg = fabsf(t->roll_max_left_deg);
+    d->roll_right_deg = t->roll_max_right_deg;
+
     d->speed_kmh = s->imu.speed_kmh;
     d->speed_max_kmh = t->speed_max_kmh;
     d->distance_km = t->distance_km;
@@ -563,16 +572,32 @@ static void gather_screen(screen_data_t *d, const app_state_t *s) {
     d->second = f->second;
 }
 
+// s1 / s2 / auto from the console, handed to view
+static void take_view_command(void) {
+    switch (usb_serial_take_view()) {
+    case USB_SERIAL_VIEW_MAIN:    view_set_mode(VIEW_FORCE_MAIN);    break;
+    case USB_SERIAL_VIEW_OFFROAD: view_set_mode(VIEW_FORCE_OFFROAD); break;
+    case USB_SERIAL_VIEW_AUTO:    view_set_mode(VIEW_AUTO);          break;
+    default:                                                         break;
+    }
+}
+
 static void disp_task(void *arg) {
     uint32_t next = osKernelGetTickCount();
     bool boot_screen_up = display_ok;
+    view_t shown = VIEW_MAIN;
+    uint32_t last_tick = HAL_GetTick();
 
     (void)arg;
+    view_init();
 
     for (;;) {
         uint32_t t0 = DWT->CYCCNT;
         uint32_t now = HAL_GetTick();
+        float dt_s = (float)(now - last_tick) / 1000.0f;   // unsigned, survives the wrap
+        last_tick = now;
 
+        take_view_command();
         if (display_ok) {
             if (boot_screen_up && ((now - boot_tick) >= BOOT_SCREEN_MS)) {
                 boot_screen_up = false;
@@ -580,6 +605,19 @@ static void disp_task(void *arg) {
             }
             if (!boot_screen_up) {
                 app_state_get(&disp_view);
+                // the angles only count once the filter has seen gravity
+                const attitude_t *att = &disp_view.imu.att;
+                float pitch = att->settled ? att->pitch_deg : 0.0f;
+                float roll = att->settled ? att->roll_deg : 0.0f;
+                view_t want = view_update(pitch, roll, disp_view.imu.speed_kmh, dt_s);
+                if (want != shown) {
+                    shown = want;
+                    if (shown == VIEW_OFFROAD) {
+                        screen_show_offroad();
+                    } else {
+                        screen_show_main();
+                    }
+                }
                 gather_screen(&screen, &disp_view);
                 screen_update(&screen);
             }
@@ -595,6 +633,8 @@ static void disp_task(void *arg) {
         disp_out.bands = gfx_bands_sent();
         disp_out.bytes = lcd_bytes_sent();
         disp_out.errors = lcd_errors();
+        disp_out.view = (uint8_t)shown;
+        disp_out.view_mode = (uint8_t)view_get_mode();
         app_state_put_disp(&disp_out);
 
         watchdog_checkin(APP_TASK_DISP);

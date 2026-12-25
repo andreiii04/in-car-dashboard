@@ -62,6 +62,8 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     App/display/lcd.c
     App/display/gfx.c
     App/display/screen.c
+    App/display/car_icon.c
+    App/display/view.c
     App/storage/sd_crc.c
     App/storage/sd_spi.c
     App/storage/session_record.c

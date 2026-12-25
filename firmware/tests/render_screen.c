@@ -12,7 +12,7 @@
 
 // how to run
 //  cc -std=c11 -Wall -Wextra -I App/display -I App/fusion tests/render_screen.c
-//  App/display/gfx.c App/display/screen.c App/fonts/font_small.c
+//  App/display/gfx.c App/display/screen.c App/display/car_icon.c App/fonts/font_small.c
 //  App/fonts/font_medium.c App/fonts/font_large.c App/fonts/font_gauge.c
 //  -lm -o /tmp/render_screen
 //  && /tmp/render_screen /tmp
@@ -147,6 +147,53 @@ int main(int argc, char **argv) {
     screen_update(&d);
     flush_all();
     write_ppm(dir, "screen_marginal");
+
+    // screen 2, off-road: climbing with the left side low, then nose down
+    // with the right side low, then almost level on a side slope past red,
+    // then both just past amber (pitch 30, roll 25). the peaks are the drive's
+    screen_show_offroad();
+    d.gps = SCREEN_GPS_GOOD;
+    d.sats = 8;
+    d.hdop = 1.2f;
+    d.speed_kmh = 12.0f;
+    d.alt_m = 412.0f;
+    d.pitch_up_deg = 22.0f;
+    d.pitch_down_deg = 8.0f;
+    d.roll_left_deg = 14.0f;
+    d.roll_right_deg = 11.0f;
+    d.pitch_deg = 18.2f;
+    d.roll_deg = -9.4f;
+    d.second = 21;
+    screen_update(&d);
+    printf("offroad, first paint: %lu bands\n", (unsigned long)flush_all());
+    write_ppm(dir, "screen_offroad_climb");
+
+    d.pitch_deg = 18.4f;   // same whole degree: nothing to repaint
+    screen_update(&d);
+    printf("offroad, same degrees: %lu bands\n", (unsigned long)flush_all());
+
+    d.pitch_deg = -25.0f;
+    d.roll_deg = 14.0f;
+    d.pitch_down_deg = 25.0f;
+    d.roll_right_deg = 14.0f;
+    screen_update(&d);
+    printf("offroad, both dials move: %lu bands\n", (unsigned long)flush_all());
+    write_ppm(dir, "screen_offroad_descend");
+
+    d.pitch_deg = 4.0f;
+    d.roll_deg = 37.0f;
+    d.roll_right_deg = 37.0f;
+    d.fix_valid = false;    // in a valley with no fix: speed and altitude "--"
+    screen_update(&d);
+    flush_all();
+    write_ppm(dir, "screen_offroad_side");
+
+    d.pitch_deg = 31.0f;
+    d.roll_deg = -26.0f;
+    d.fix_valid = true;
+    screen_update(&d);
+    flush_all();
+    write_ppm(dir, "screen_offroad_amber");
 
     // the drive view with nothing known yet, before any sensor or the card has
     // said anything - not the same thing as the boot screen above

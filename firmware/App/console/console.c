@@ -338,7 +338,12 @@ void console_report(const app_state_t *s, const app_rtos_t *r) {
 
     const sd_stats_t *sd = &s->log.sd;
     const log_stats_t *log = &s->log.stats;
-    printf("lcd   bands %lu  bytes %lu  err %lu   sd  rd %lu wr %lu crc %lu to %lu rej %lu busy max %lu ms   log %s n %lu  writes %lu err %lu  last %lu ms max %lu ms\n",
+    // which screen is up, and whether the angles chose it or the console did
+    static const char *const view_names[2] = { "main", "offroad" };
+    static const char *const view_modes[3] = { "auto", "s1", "s2" };
+    printf("lcd   %s %s  bands %lu  bytes %lu  err %lu   sd  rd %lu wr %lu crc %lu to %lu rej %lu busy max %lu ms   log %s n %lu  writes %lu err %lu  last %lu ms max %lu ms\n",
+        view_names[(s->disp.view < 2u) ? s->disp.view : 0u],
+        view_modes[(s->disp.view_mode < 3u) ? s->disp.view_mode : 0u],
         (unsigned long)s->disp.bands, (unsigned long)s->disp.bytes,
         (unsigned long)s->disp.errors,
         (unsigned long)sd->reads, (unsigned long)sd->writes, (unsigned long)sd->crc_errors,

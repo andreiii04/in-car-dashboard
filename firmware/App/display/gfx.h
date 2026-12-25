@@ -108,6 +108,16 @@ void gfx_fill_circle(int16_t cx, int16_t cy, int16_t r, gfx_color_t c);
 // the area between two radii, r_inner < r_outer
 void gfx_fill_ring(int16_t cx, int16_t cy, int16_t r_outer, int16_t r_inner, gfx_color_t c);
 
+// a 1 px line between two pixels, any angle (Bresenham)
+void gfx_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, gfx_color_t c);
+
+// a filled polygon - corners as x, y pairs in 1/16 px (GFX_SUB), so a turned
+// shape keeps its sub-pixel corners; a pixel is filled when its centre is
+// inside (even-odd), up to GFX_POLY_MAX corners
+#define GFX_SUB      16
+#define GFX_POLY_MAX 16
+void gfx_fill_poly(const int16_t *xy, uint8_t n, gfx_color_t c);
+
 int16_t gfx_text_width(const gfx_font_t *font, const char *s);
 // y is the top of the cell; x is the anchor the alignment works from
 void gfx_draw_text(const gfx_font_t *font, int16_t x, int16_t y, gfx_align_t align,

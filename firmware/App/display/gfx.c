@@ -249,6 +249,95 @@ void gfx_fill_ring(int16_t cx, int16_t cy, int16_t r_outer, int16_t r_inner, gfx
     }
 }
 
+void gfx_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1, gfx_color_t c) {
+    if (!band_active) {
+        return;
+    }
+    // both ends above or both below the band: nothing in it
+    if ((gfx_max(y0, y1) < band.y) || (gfx_min(y0, y1) >= band.y + band.h)) {
+        return;
+    }
+    uint16_t wire = gfx_swap(c);
+    int16_t dx = (int16_t)((x1 > x0) ? (x1 - x0) : (x0 - x1));
+    int16_t dy = (int16_t)((y1 > y0) ? (y0 - y1) : (y1 - y0));   // negative
+    int16_t sx = (x0 < x1) ? 1 : -1;
+    int16_t sy = (y0 < y1) ? 1 : -1;
+    int32_t err = dx + dy;
+    for (;;) {
+        gfx_span(x0, y0, 1, wire);
+        if ((x0 == x1) && (y0 == y1)) {
+            break;
+        }
+        int32_t e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 = (int16_t)(x0 + sx);
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 = (int16_t)(y0 + sy);
+        }
+    }
+}
+
+// rounds towards minus infinity, also for negative numbers - a plain / does not
+static int32_t gfx_floor_div(int32_t a, int32_t b) {
+    int32_t q = a / b;
+    if (((a % b) != 0) && ((a < 0) != (b < 0))) {
+        q--;
+    }
+    return q;
+}
+
+void gfx_fill_poly(const int16_t *xy, uint8_t n, gfx_color_t c) {
+    if (!band_active || (xy == NULL) || (n < 3u) || (n > GFX_POLY_MAX)) {
+        return;
+    }
+    // rows the shape covers, cut to the band
+    int16_t ymin = xy[1];
+    int16_t ymax = xy[1];
+    for (uint8_t i = 1; i < n; i++) {
+        ymin = gfx_min(ymin, xy[2 * i + 1]);
+        ymax = gfx_max(ymax, xy[2 * i + 1]);
+    }
+    int16_t r0 = gfx_max((int16_t)gfx_floor_div(ymin, GFX_SUB), band.y);
+    int16_t r1 = gfx_min((int16_t)gfx_floor_div(ymax, GFX_SUB), (int16_t)(band.y + band.h - 1));
+    uint16_t wire = gfx_swap(c);
+
+    for (int16_t row = r0; row <= r1; row++) {
+        // where each edge crosses this row's pixel centres
+        int32_t ys = (int32_t)row * GFX_SUB + GFX_SUB / 2;
+        int32_t xs[GFX_POLY_MAX];
+        uint8_t k = 0;
+        for (uint8_t i = 0; i < n; i++) {
+            uint8_t j = (uint8_t)((i + 1u) % n);
+            int32_t ax = xy[2 * i], ay = xy[2 * i + 1];
+            int32_t bx = xy[2 * j], by = xy[2 * j + 1];
+            if (((ay <= ys) && (ys < by)) || ((by <= ys) && (ys < ay))) {
+                xs[k++] = ax + gfx_floor_div((ys - ay) * (bx - ax), by - ay);
+            }
+        }
+        // a handful of crossings, insertion sort is plenty
+        for (uint8_t i = 1; i < k; i++) {
+            int32_t v = xs[i];
+            int8_t m = (int8_t)(i - 1);
+            while ((m >= 0) && (xs[m] > v)) {
+                xs[m + 1] = xs[m];
+                m--;
+            }
+            xs[m + 1] = v;
+        }
+        // inside between each pair; a pixel counts when its centre is in
+        for (uint8_t i = 0; (i + 1u) < k; i += 2u) {
+            int32_t p0 = gfx_floor_div(xs[i] - GFX_SUB / 2 + GFX_SUB - 1, GFX_SUB);
+            int32_t p1 = gfx_floor_div(xs[i + 1] - GFX_SUB / 2 + GFX_SUB - 1, GFX_SUB);
+            if (p1 > p0) {
+                gfx_span((int16_t)p0, row, (int16_t)(p1 - p0), wire);
+            }
+        }
+    }
+}
+
 // look a character up, falling back to '?' for anything the font lacks
 static const gfx_glyph_t *gfx_glyph(const gfx_font_t *font, char ch) {
     uint8_t code = (uint8_t)ch;

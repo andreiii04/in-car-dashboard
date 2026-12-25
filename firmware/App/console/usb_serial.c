@@ -37,6 +37,7 @@ static uint32_t drops;
 static char rx_line[USB_SERIAL_RX_MAX];
 static uint8_t rx_len;
 static volatile bool dfu_requested;   // set in the USB interrupt, read by the con task
+static volatile uint8_t view_request; // s1 / s2 / auto, set there, taken by the disp task
 
 void usb_serial_init(void) {
     active = 0;
@@ -131,6 +132,12 @@ void usb_serial_rx(const uint8_t *data, uint32_t len) {
         if ((c == '\r') || (c == '\n')) {
             if ((rx_len == 3u) && (memcmp(rx_line, "dfu", 3) == 0)) {
                 dfu_requested = true;
+            } else if ((rx_len == 2u) && (memcmp(rx_line, "s1", 2) == 0)) {
+                view_request = (uint8_t)USB_SERIAL_VIEW_MAIN;
+            } else if ((rx_len == 2u) && (memcmp(rx_line, "s2", 2) == 0)) {
+                view_request = (uint8_t)USB_SERIAL_VIEW_OFFROAD;
+            } else if ((rx_len == 4u) && (memcmp(rx_line, "auto", 4) == 0)) {
+                view_request = (uint8_t)USB_SERIAL_VIEW_AUTO;
             }
             rx_len = 0;
         } else if (rx_len < USB_SERIAL_RX_MAX) {
@@ -142,4 +149,14 @@ void usb_serial_rx(const uint8_t *data, uint32_t len) {
 
 bool usb_serial_dfu_requested(void) {
     return dfu_requested;
+}
+
+// read, then clear; a word typed in the few cycles between the two is lost,
+// which is fine for something typed by hand
+usb_serial_view_t usb_serial_take_view(void) {
+    uint8_t v = view_request;
+    if (v != (uint8_t)USB_SERIAL_VIEW_NONE) {
+        view_request = (uint8_t)USB_SERIAL_VIEW_NONE;
+    }
+    return (usb_serial_view_t)v;
 }

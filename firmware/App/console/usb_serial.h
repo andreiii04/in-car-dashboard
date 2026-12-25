@@ -28,11 +28,22 @@ void usb_serial_flush(void);
 // while a terminal is open
 uint32_t usb_serial_drops(void);
 
-// bytes typed in the terminal, from the USB interrupt (CDC_Receive_FS);
-// only one word means anything for now - dfu, then Enter
+// bytes typed in the terminal, from the USB interrupt (CDC_Receive_FS); the
+// words that mean something, each then Enter: dfu, s1, s2, auto
 void usb_serial_rx(const uint8_t *data, uint32_t len);
 
 // true once dfu and Enter came in
 bool usb_serial_dfu_requested(void);
+
+// which screen was asked for on the console, if any
+typedef enum {
+    USB_SERIAL_VIEW_NONE = 0,
+    USB_SERIAL_VIEW_MAIN,       // s1
+    USB_SERIAL_VIEW_OFFROAD,    // s2
+    USB_SERIAL_VIEW_AUTO,       // auto
+} usb_serial_view_t;
+
+// the last one typed, once - the disp task asks every frame
+usb_serial_view_t usb_serial_take_view(void);
 
 #endif // USB_SERIAL_H
