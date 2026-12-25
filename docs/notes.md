@@ -11,13 +11,16 @@ two words that come up a lot:
               2  bench calibration   7  sd card
               3  gps                 8  the main loop, 8b moved onto freertos
               4  pitch and roll      9  air quality through BSEC
-                                     10 tuning - not done yet
+                                     10 tuning - started
                                      11 gps and gauge
   session   one power-on, one record in SESSIONS.JSON on the card
               5      19 sep         first drive, 18 min
               6-8    28 sep-3 oct   back on the bench with the fixes from 5
               17     3 oct          first long drive, 2 h 19 min, 118.5 km
               22-23  4 oct          second long drive, on the dash calibration
+              62-66  nov            four drives on step 11, 52.7 km
+              69-83  27 nov-25 dec  15 drives, 347 km
+            after 83 the card got fresh files, so the count starts at 1 again
 
 
 ## the layers
@@ -919,9 +922,10 @@ from it - the GPS supplies the absolute part.
 
   height = height + (what the barometer moved) then leaned towards the GPS
 
-climb is added up from the combined figure, never the barometer alone, because a
-weather front would otherwise register as a mountain - about 8 m of false height
-per hPa the weather moves.
+climb used to be added up from the combined figure, because of weather fronts -
+about 8 m of false height per hPa. that turned out to be the wrong worry: the gps
+settling after a start added 234 m on a table. it comes from the barometer alone
+now, see back on the bench.
 
 the climb count has a 3 m deadband so noise wobbling either side of one height
 adds nothing. without it a flat motorway slowly accumulates a mountain range. the
@@ -1476,8 +1480,8 @@ the letter matters. for a rev B, the pocket above, or a patch.
              elevation.c trusts it
   time       UTC. +3 h here in summer, a display concern. also about 3 s off
              early on; the module uses a built-in leap second default until it
-             downloads the real one, up to 12 min after a cold start. recheck
-             after a long fix
+             downloads the real one, up to 12 min after a cold start. gone by 4
+             oct, the panel matched my phone to the second
   the gap    one second with no bytes and age 1.8 s, right when the time went
              real. the module re-aligned its second to gps time. harmless, the
              ring did not notice
@@ -1493,9 +1497,17 @@ swapped in a CR2032 at 3.3 V: off 10 s, clock back instantly, fix in ~10 s.
 so the V_BCKP path and the module are fine, the ML2032 is the problem.
 
 careful: a CR2032 is not rechargeable and the board trickle-charges BT1. it
-cannot stay in with the charge path connected. oct: no cell in for now, a new
-ML2032 next, CR2032 with D3 out as the fallback - never R6, see back on the
-bench.
+cannot stay in with the charge path connected.
+
+nov: a new ML2032 gave warm starts for a while, then every start was cold again.
+the holder has no negative contact of its own, the cell just presses on a bare
+pad. the pad wants a dome of solder on it and mine has none.
+
+25 dec: put a CR2032 in, D3 not out yet. D3 pushes a bit of current into it while
+the board is on. from the diode's datasheet i get about nothing on a fresh cell,
+~40 uA at 3.0 V, ~0.3 mA at 2.7 V. R6 keeps it that small, so nothing blows up,
+but it adds up and the cell can swell or leak. ok for a test, not to leave in.
+D3 comes out, never R6 - see back on the bench.
 
 
 ## the baud rate that does nothing
@@ -2421,8 +2433,7 @@ the card: slowest write 245 ms, longest loop gap 253 ms. the sd spec allows
 record is 5 blocks with the directory, 5 x 250 = 1.25 s worst case.
 
 bt1: the ml2032 charged to 3.3 V on a bench supply, 0 V in the holder. dead.
-no cell in for now, so every start is cold. next a new ml2032; CR2032 is the
-fallback. the circuit is 3.3V -> D3 -> V_BCKP -> R6 -> cell. D3 is the charge
+no cell in after that, so every start was cold. the circuit is 3.3V -> D3 -> V_BCKP -> R6 -> cell. D3 is the charge
 path; R6 is the cell's only way to V_BCKP. so for a CR2032 D3 comes out, not
 R6 - pull R6 and the backup is gone. with D3 out the cell feeds 8 uA through
 1 k, 8 mV lost. and a clock before the fix does not mean a cell is in - the
@@ -2671,8 +2682,8 @@ that runs the hardware does exactly what you ask - ask for everything you read.
 the sensor sits in its own warm pocket - heater, MCU, LDO, panel - and reads
 about 4 C high. humidity is measured against that warmer air, so it reads low.
 BSEC takes the 4 C off and works the humidity out again for the real
-temperature, so both come out right. the 4 is from one balcony check, recheck
-in the closed case.
+temperature, so both come out right. the 4 was from one balcony check in the
+open tray. in the closed case it was too much, so it is 2 now.
 
 
 ## the library is optional
@@ -2714,56 +2725,121 @@ too. rechecked in the closed case, the 4 C offset was too much - it is 2
 now.
 
 
+## step 11, gps and gauge
+
+nov. everything here came from driving with it.
+
+- every fix gets a grade. good is 7+ satellites and hdop 1.5 or less. under 5
+  satellites or hdop over 5 is refused, the speed coasts instead. the GPS tag on
+  the panel is green, amber, red, or grey with no fix
+- the speed floor follows hdop, see gps speed when nothing is moving
+- coasting used to say "stopped" the moment the guess hit zero. now it has to
+  stay there 5 s
+- galileo is on. same frequency as gps, so the antenna hears it. glonass is
+  outside the antenna's band
+- the g-meter dot reaches the edge at 0.75 g. normal driving is under 0.5, the
+  dot barely moved before
+
+four drives: distance within 1-3% of the gps speed added up. one real gps loss,
+19 s at 89 km/h, coasted through fine.
+
+
+## one line a second
+
+the record in SESSIONS.JSON is a summary. it can say the peak was 1.2 g, not when
+or why. so there is a second file, GPSDIAG.CSV, one line every second: fix,
+satellites, hdop, raw speed, the speed i used, distance, pitch, roll, altitude.
+
+the lines wait in a 2 KB buffer and go to the card every 10 s, halfway between
+two record writes. ~0.4 MB an hour.
+
+best thing i added. what is wrong with the mount showed up in this file, the
+summary only had strange peaks.
+
+gotcha: the header row is only written into a new file. when i added columns, the
+old header stayed on top of the new lines. rename the old file first.
+
+
+## the card is late
+
+two drives had no air quality at all. the card was not ready at the first mount,
+the retry came 5 s later, and by then BSEC had already looked for its state and
+found nothing.
+
+now boot tries up to 4 times, 250 ms apart, before BSEC starts. the first try
+fails on 13 of the 15 drives since, and air quality was there on all 15. the
+record still says fatfs_error 3, that is just the first try.
+
+
+## altitude, only from a good fix
+
+13 oct on the balcony the board did not move and the gps height went from 58 to
+100 m. the altitude on the panel followed it.
+
+height is the weak axis of gps, 1.5 to 2 times worse than the position. so it
+gets a stricter rule than the speed: hdop 2.0 or less and 7+ satellites, or the
+barometer carries on alone.
+
+
+## the lever arm
+
+the board is not at the middle of the car, it is on the dash. when the car
+pitches, the dash swings around the middle and feels a push the car does not.
+
+  steady turn       turn rate squared x distance
+  changing turn     how fast the turn rate changes x distance
+
+lever.c works both out and takes them off before the g numbers. the second one
+needs the change of the gyro, and that makes noise huge, so the gyro is smoothed
+first, about 5 Hz.
+
+it needs to know where the board is. i put in 0.7 m forward and 0.5 m up from the
+centre of gravity, a guess, not measured yet.
+
+
+## the tape ruined it
+
+15 drives, 347 km. the gps side is good: distance within 1% on 11 of them, 8-10
+satellites. every counter clean. the g peaks are nonsense:
+
+                   hardest accel   hardest braking
+  62-66            0.21-0.30 g     -0.23 to -0.38
+  69               1.19 g          -0.60
+  81               1.29 g          -0.62
+  gps, 69 and 81   0.31 at most    -0.33 at most
+
+the case sits on double-sided tape. press an edge or hit a hole and it rocks. it
+is a tiny movement, but a very fast one, and lever.c believes every rotation is
+the whole car turning with the board 0.86 m from the middle. so a wobble of the
+case comes out as up to 6.9 g of push that never happened.
+
+the maths is right, what it assumes is not: that the board is fixed to the car.
+a correction built on something untrue is worse than no correction.
+
+pitch has the same problem, slower. standing still it read 3 to 13 deg depending
+on the day, and crept from 8 to 11 in one long drive.
+
+so no more code for this. a rigid mount first. and it has to sit square to the
+car: gravity shows a tilt, but turn the case left or right and gravity looks
+exactly the same, so the calibration can't see it. 10 deg of turn puts 17% of the
+braking into the cornering number.
+
+
 ## left for later
 
-INT1 is done - the loop is paced by the sensor now, 105 edges a second and no
-sample missed. the decimation and the aliasing from the ODR section are gone.
-
-the BME680 is done - temperature, pressure, humidity, and air quality through
-BSEC (step 9). accuracy 3 reached.
-
-the display, the SD card and the main loop are done on the board.
-
-bring-up so far: TIM2 blinking an LED proved power, flashing, the 168 MHz clock
-tree and the timers. then the usb console - the mac sees a serial port, printf
-works, floats print. then the i2c bring-up: both sensors answer, both init calls
-return OK, readings stream once a second. then the bench calibration: the axis
-map is measured and both constants are in vehicle_axes.h. then the gps: the
-firmware side passed on the first flash, the antenna did not, and it fixes now
-with the chip lifted off the board. then step 4: pitch and roll live from the
-fused filter, matching a ruler to 0.04 degrees, and tau confirmed at 2 s. then
-step 5: the sensor's own data-ready line drives the loop, 105 edges a second,
-zero missed. then steps 6 to 8, written blind against the datasheets and all
-three passed in one session - the panel, the card, and the whole loop running
-together for eight minutes with nothing missed.
-
-freertos is done (8b) - the card write no longer costs IMU samples. BSEC is
-done (9) - IAQ on the panel, averages in the record, its state on the card.
-
-the case is closed - tray, lid and tubes, 3 x 30 wood screws with the tips
-cut. the gps works about the same closed as open. on the dash it is held with
-double-sided tape.
-
-the short drive on the car set is done: the 8 oct fixes (car axes for trip,
-5 Hz gps) run as intended, and the speed updates well now. a new ml2032 is in
-and warm starts work again.
-
-the lateral fix is flashed - every sample now, not once a second. the car rest
-reading, 43 deg nose up on the dash, is taken both ways round on a slope
-(vehicle_info.md). the flat set and the car set both sit in the header, one
-in a comment, swapped by hand for the table or the dash. the gyro offset does
-not care how the board sits, so the tray value stays.
+all the bring-up steps are done except tuning. the board is in its case, the
+case is closed (3 x 30 wood screws, tips cut), and new firmware goes in over
+usb-c.
 
 next, in order:
-- gps fix-quality gating and better distance in slow traffic, a per-second
-  gps diagnostic log on the card, and a rescaled g-meter dot - ideas from the
-  last drive
-- tuning the filters against logged drives (step 10)
-- a per-second drive log so a drive can be replayed on the mac
+- the backup cell: D3 out for the CR2032, or back to an ML2032, a solder dome on
+  the pad, then unplug for 10 s and see if the clock comes straight back
+- a rigid mount instead of the tape
+- measure where the board sits in the car, for the lever arm
+- calibrate in the car again, both ways round (vehicle_info.md)
+- tuning the filters against the logged drives (step 10)
 - the pitch and roll screen for off-road
-- a proper mount for the car instead of the tape
 
 still open from before: a drive with references (trip meter, speedo, a
-roundabout, a signed grade, known altitudes), and an open-sky check of time
-to first fix and altitude. the 3 s clock offset is gone - on 4 oct the panel
-clock matched the phone to the second.
+roundabout, a signed grade, known altitudes), and the i2c bus recovery after a
+debugger reset.

@@ -4,14 +4,10 @@ Two-part 3D-printed enclosure for the STM32F446RCT6 in-car telemetry
 dashboard PCB (rev A): a **bottom tray** that holds the board, and a **top
 lid** with a display window and an SD-card access notch.
 
-**Status (Nov 2026):**
-- Bottom tray, top lid and spacer tubes: printed (PETG, as far as known), with
-  the board and display assembled and the case fully closed. Everything fits.
-- Four long screws clamp the whole stack (lid → display → spacer tube →
-  board → boss): 3 × 30 mm wood screws with about 2.5 mm cut off the tips, as
-  3 × 25 mm turned out too short. No standoffs, and the only visible
-  fasteners are the four screw heads flush in the lid.
-- In the car it is held on the dash with double-sided tape (section 12).
+**Status (Dec 2026):** printed (PETG, as far as known), assembled and closed;
+everything fits. Four long screws clamp the whole stack, with no standoffs. In
+the car it is held with double-sided tape, which lets it move; a rigid mount is
+next (section 12).
 
 **Files** (`hardware/case/`):
 
@@ -30,20 +26,10 @@ tray file for reference only. It is never moved or edited.
 
 ## 1. Context
 
-Everything is modelled in the **Part** workbench with primitives (Box,
-Cylinder, Cone) and booleans — no Sketcher, no constraints. Each feature is a
-primitive with typed Placement values, so every dimension traces back to a
-number in this file.
-
-Exact primitives are created from the FreeCAD Python console with one-liners
-such as:
-
-```python
-o=App.ActiveDocument.addObject("Part::Box","Name"); o.Length=10; o.Width=10; o.Height=5; o.Placement.Base=App.Vector(0,0,0)
-```
-
-Each verification step compares a printed volume against the value predicted
-by hand (section 9).
+Everything is modelled in the **Part** workbench from boxes, cylinders and
+cones, with no sketches. Every dimension is a typed number that appears in
+this file. Each step was checked by comparing the solid's volume with one
+worked out by hand (sections 7 to 9).
 
 ---
 
@@ -138,25 +124,22 @@ screw head (flush in lid) → lid plate → lid post (bears on display top)
   → display PCB → spacer tube (11.0 mm) → board → boss → pilot thread
 ```
 
-The posts are 0.30 mm longer than the gap to the display, so with nominal
-dimensions the lid stays ≈0.3 mm above the tray wall top. This forces the
-load through the stack above rather than letting the lid bottom out on the
-walls, and the board is actually clamped. The result is a uniform ≈0.1–0.5 mm
-reveal line between lid and tray (display and print tolerances decide the
-value). The screws also locate the lid laterally (Ø3.4 bore, Ø2.9 shank).
+The posts are 0.30 mm longer than the gap to the display, so the lid stops
+≈0.3 mm above the tray wall. That way the screws clamp the board instead of
+pressing the lid onto the walls. The visible gap between lid and tray is
+≈0.1–0.5 mm, depending on the print.
 
 | Item | Spec |
 |---|---|
-| Screws | 4 × 3 × 30 mm wood screws fitted, tips cut about 2.5 mm shorter (3 × 25 mm did not reach far enough); designed for countersunk (flat-head) self-tapping, ≈ ST2.9 × 25 mm, Phillips/Pozidriv (DIN 7982 / ISO 7050 style) |
+| Screws | 4 × 3 × 30 mm wood screws fitted, tips cut 2–3 mm shorter (3 × 25 mm did not reach far enough); they sit flush and do not come through the tray; designed for countersunk (flat-head) self-tapping, ≈ ST2.9 × 25 mm, Phillips/Pozidriv (DIN 7982 / ISO 7050 style) |
 | Head limit | Ø ≤ 6.0 mm, height ≤ 1.9 mm (countersink is Ø6.8 × 1.7) |
-| Engagement | for the designed 25 mm screw: tip ends ≈ 4.6 mm below the boss top, ≈ 1.4 mm short of the floor underside → ≈ 4.5 mm in plastic. The fitted cut-down screws were not measured |
+| Engagement | for the designed 25 mm screw: tip ends ≈ 4.6 mm below the boss top, ≈ 1.4 mm short of the floor underside → ≈ 4.5 mm in plastic. |
 | Pilot | Ø2.5 (suits ST2.9 in PETG/ASA) |
 | Spacer tube | 4 × printed, OD 5.5, ID 3.1, length 11.0 (section 8) |
 
-Why not M3 standoffs: M3 machine-thread studs do not form a thread in printed
-bosses, and they would need exposed screws on top of the lid. A
-self-tapping screw forms its own thread and keeps the lid face clean.
-Thread-formed plastic tolerates only a few insertion cycles. Hand-tighten.
+Why not M3 standoffs: machine threads do not hold in printed plastic, and they
+would need visible screws on the lid. Self-tapping screws cut their own
+thread, but it only survives a few cycles, so hand-tighten.
 
 ---
 
@@ -170,12 +153,9 @@ USB4940 drawing.
 - Receptacle centre at **Y = −48.10, z = 3.25**
 - Shell top at z ≈ 4.9
 
-**One straight stadium hole, no step.** The first print used a counterbore, a
-narrower through-hole and a 0.5 mm lead-in chamfer. It was dimensionally
-fine, but printed badly: 0.5 mm on a 1.35 mm ledge reads as a sloppy step. A
-single straight opening prints cleanly. It is also **centred 0.4 mm above the
-receptacle centre** (z 3.65 vs 3.25), because the first print sat visibly
-low.
+**One straight stadium hole, no step.** The first print had a stepped hole,
+which fitted but looked sloppy and sat visibly low. This one is straight and
+centred 0.4 mm above the receptacle (z 3.65 against 3.25).
 
 | Feature | Value |
 |---|---|
@@ -185,15 +165,12 @@ low.
 | X range | 62.0 → 65.1 (overshoots both wall faces) |
 | Wall left above the opening | 2.10 mm |
 
-**Why it is this big.** The receptacle mouth sits 3.0 mm behind the outer
-wall face (1 mm gap + 2 mm wall), and the datasheet only guarantees ≥ 1.85 mm
-between receptacle face and plug body when mated. The cable's moulded plug
-body therefore enters the wall by ~1.2 mm. A hole sized for the receptacle
-alone would stop the plug short and give intermittent contact; a funnel fails
-the same way. 6.50 mm is the USB-C maximum plug-body height, and printed
-holes come out 0.1–0.2 mm undersize, so this fits a slim plug body. Measured
-cable: plug body **10.20 × 4.55**, 6.6 long. If a print comes out tight, grow
-the end radius by +0.15 mm and lift the box by the same amount.
+**Why it is this big.** The receptacle sits 3.0 mm behind the outer wall face,
+so the cable's plug body has to go ~1.2 mm into the wall to seat fully. A hole
+sized for the receptacle alone would stop it short and give bad contact.
+6.50 mm is the largest plug height USB-C allows. Measured cable: plug body
+**10.20 × 4.55**, 6.6 long. If a print comes out tight, grow the end radius by
+0.15 mm and lift the box by the same amount.
 
 ---
 
@@ -239,13 +216,9 @@ Fillet001                       ← FINAL — 1.5 mm on the 4 bottom edges
          └─ Cube009…016         vent C  1.5 × 3 × 6  @ x 19.55…40.55, y −99.3, z 2
 ```
 
-The dormant tools (`Cube003`, `Cylinder010/011`) sit entirely inside the
-enlarged USB opening and do not change the geometry (checked: removing them
-leaves the volume identical). They are left in place; deleting them would
-mean rebuilding `Fusion002`.
+The dormant tools (`Cube003`, `Cylinder010/011`) sit inside the larger USB
+opening and change nothing. Removing them would mean rebuilding `Fusion002`.
 
-All four pilot cylinders are `Height = 9` at z = −7 (one was 7 mm before; this
-was cosmetic only, as its top was coplanar with the boss top).
 Tray volume check: **22189.74 mm³**.
 
 USB cylinders are rotated Axis (0, 1, 0), Angle 90°, so they run along +X.
@@ -304,7 +277,7 @@ may sit near it.
 | U6 footprint centre | (2.65, −81.77), long side along Y, from the KiCad placement |
 | Chip on the board | X 0.65 → 4.65, Y −77.8 → −85.8 (≈4 × 8 mm) |
 | Lead stubs | at the pads, (2.65, −77.8) and (2.65, −85.8) |
-| Chip height | top ≈ z 11.5, **estimated, not measured** |
+| Chip height | ≈12 mm from the board top to the top of the chip, so the top is at z ≈ 13.5 |
 
 Clearances in the current design:
 
@@ -313,7 +286,7 @@ Clearances in the current design:
 | Display PCB edge (X 5.8) | 1.15 mm in X; the antenna sits beside the display, not under it |
 | Spacer tube / lid post at H3 (r 2.75 / 2.8 at 8.80, −88.88) | ≈1.4 mm to the chip, ≈4 mm to the nearer stub |
 | Lid wall inner face (X −1) | 1.65 mm |
-| Lid plate underside (z 18.62) | ≈7 mm above the estimated chip top |
+| Lid plate underside (z 18.62) | ≈5 mm above the chip top |
 | SD card (Y −36.9 → −60.8) | well clear |
 
 The lid is plastic, so it does not affect reception. The steel screw at H3 is
@@ -349,13 +322,10 @@ TopFillet                       ← FINAL — 1.5 mm on the 8 outer top edges
          └─ Cone1…Cone4         r 1.7 → 3.4, h 1.7 @ H1–H4, z 19.12
 ```
 
-Volume checks (hand prediction vs printed), first lid revision with posts
-4.6 mm long: shell 20088.05 / 20088.05; with posts ≈20503.9 / 20503.81;
-after tools ≈14824.3 / 14824.27; after chamfer ≈14721 / 14719.74; final
-14558.83. After lengthening the posts to 5.18 mm at z 13.82 and the bores to
-9 mm at z 13, the predicted final volume is **≈14594.9 mm³** (+36.1: annulus
-15.55 mm² × 0.58 mm × 4). The final shape must pass `Shape.check(True)` as a
-single closed solid.
+Volume check: **≈14594.9 mm³**, worked out by hand for the current posts
+(5.18 mm) and bores (9 mm); the revision before it matched its own prediction
+at each step to about 1 mm³. The final shape must pass `Shape.check(True)` as
+a single closed solid.
 
 **Gotchas:**
 - **Label ≠ internal name.** Primitives created from the GUI are labelled
@@ -403,14 +373,11 @@ inches.
   no supports.
 - **Spacer tubes:** upright, no supports. Print them in the same material as
   the other parts.
-- The printer is not precise; features were kept generous (1.0 mm chamfer,
-  0.5 mm SD margin, 1.0 mm board gap).
+- The printer is not precise, so gaps were kept generous (0.5 mm at the SD
+  card, 1.0 mm around the board).
 
-**On the bottom fillet radius.** The first print used 0.8 mm and came out as a
-visible staircase: at 0.2 mm layers it spans only 4 layers. 1.5 mm spreads
-the curve over 8 layers, and 0.15 mm layers halve each step again. A larger
-bottom radius prints better than a small one, until the overhang against the
-plate gets too shallow.
+**Bottom fillet radius:** 0.8 mm came out as a visible staircase, because it
+covers only 4 layers at 0.2 mm. 1.5 mm at 0.15 mm layers prints cleanly.
 
 **First print (tray), checked:**
 - [x] USB-C cable seats fully
@@ -440,13 +407,20 @@ that tilt into the calibration.
 
 - **Boss heights:** all four should read `Height = 4`, `z = −4`; verify once
   the board is screwed down.
-- **GPS antenna height:** the chip top (≈ z 11.5, section 8) is still an
-  estimate, not measured.
-- **Vehicle mounting:** no dedicated mount yet. The case is held on the dash
-  with double-sided tape, and it has been used in two positions, flat and
-  tilted on the dash, each with its own calibration set in
-  `vehicle_axes.h` (see `docs/vehicle_info.md`). A mount is planned, not
-  designed.
+- **Rigid mount:** not designed yet. The tape lets the case rock and creep, and
+  the logs show the resting pitch moving by up to 10° between drives. What the
+  mount has to do:
+  - hold the case so it cannot be rocked by hand; short and thick rather than
+    a long arm
+  - sit square to the car. Calibration removes a tilt, but it cannot see the
+    case being turned left or right
+  - return to exactly the same place, if the case can be taken off
+  - keep the edge opposite USB-C forward
+  - leave the USB-C opening, the SD notch and both vent groups free
+  - keep metal away from the antenna corner (section 8)
+  - be printed in PETG or ASA
+  - not screw into the tray floor as it is now, which is only 2.0 mm thick.
+    Either a cradle around the case, or a new tray with mounting points
 
 ---
 

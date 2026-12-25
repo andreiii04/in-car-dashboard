@@ -21,7 +21,7 @@ A standalone telemetry display for a car: a custom 4-layer STM32 board with a 2.
 - Average IAQ, CO2 equivalent and breath-VOC equivalent, counting only the samples BSEC called calibrated
 - A `faults` section with every init result and error counter, so a drive that went wrong says so in its own record
 
-A second file, `GPSDIAG.CSV`, keeps one line per second for every drive (fix, satellites, HDOP, the receiver's speed against the trip's, coasting, distance, pitch and roll), so a drive can be replayed and checked afterwards.
+A second file, `GPSDIAG.CSV`, keeps one line per second for every drive (fix, satellites, HDOP, the receiver's speed against the trip's, coasting, distance, pitch and roll, GPS and fused altitude, pressure), so a drive can be replayed and checked afterwards.
 
 The record is rewritten in place every 10 s, because the car cuts power without warning. A cut can only ever damage the current drive's block, and the two writes that move the closing bracket are ordered so an interrupted one repairs itself on the next boot.
 
@@ -77,6 +77,7 @@ Sources (FreeCAD 1.1): [`bottom_tray.FCStd`](hardware/case/bottom_tray.FCStd), [
 - **No copper keepout under the GPS antenna** *(fixed in the files)*. The antenna's datasheet asks for a copper-free corner on all layers; on the boards as made it was missed. With solid copper underneath, the module heard nothing, so on the assembled board the chip antenna is lifted about 1 cm above its pads on two wire stubs; it fixes with 9–16 satellites that way. The KiCad files here already carry the keepout, a 13.2 × 20 mm copper-free area on all four layers under the antenna, so the layout picture above shows the corrected board.
 - **The display module never drives its SDO line,** so register reads return `0xFF`. The firmware treats the ID check as advisory; writes work normally.
 - **The IMU sits on the underside of the board** *(moved in the files)*. On the boards as made it is on the underside, so the firmware's axis map flips two axes, which surprises anyone reading raw values. The KiCad files now put it and its two decoupling capacitors on the top side, leaving the bottom clear; a board made from them needs a different axis map (see `firmware/App/fusion/vehicle_axes.h`).
+- **The backup-cell holder makes poor contact, and only suits a rechargeable cell as built.** The Keystone 3003 has no negative contact of its own: the cell sits on a bare pad that needs a dome of solder. The board also trickle-charges the cell through D3, so fit an ML2032, or remove D3 before fitting a CR2032. Without a working cell everything still runs, but every GPS start is a cold one (up to a few minutes to a fix).
 - **A watchdog reset starts a new session record.** The firmware cannot tell a reset from a fresh power-on, so one drive would end up as two records. The reset cause is printed on the console at boot; the record block has no room left for a flag yet.
 - **The USB bootloader needs the display plugged in.** Without the module on its sockets, `dfu` restarts the board but no DFU device appears, most likely because the bootloader takes the floating display SPI pins for another boot interface.
 - **I2C can hang after a debugger reset.** An attach that resets the MCU mid-transfer can leave a sensor holding SDA low, which reads as both sensors failing at once. A full power cycle clears it; clocking the bus free before I2C init is not written yet.
@@ -100,19 +101,19 @@ Each task publishes what it knows into one shared snapshot behind a mutex, and t
 |---|---|
 | Sensors | `i2c_bus` → vendor drivers (ST `lsm6dso`, Bosch `BME68x`) → platform glue → `imu`, `env`; `air` (Bosch BSEC: IAQ, eCO2, breath VOC, heat-compensated temperature and humidity) |
 | GPS | `uart_bus` (interrupt-driven ring buffer, baud switched at runtime) → `nmea` (parser and PMTK command builder) → `gps` |
-| Fusion and statistics | `attitude` (complementary filter, full Euler kinematics, mount rotation), `trip` (distance, peaks, lean, rollover margins, GPS-dropout coasting), `elevation` (GPS altitude fused with barometric pressure) |
+| Fusion and statistics | `attitude` (complementary filter, full Euler kinematics, mount rotation), `trip` (distance, peaks, lean, rollover margins, GPS-dropout coasting), `elevation` (GPS altitude fused with barometric pressure), `lever` (takes out the push the sensor feels from sitting away from the car's centre) |
 | Display | `lcd` (ILI9341 over SPI) → `gfx` (band renderer, dirty rectangles) → `screen` |
 | Storage | `sd_spi` (SD SPI mode, CRC on every command and block) → FatFs → `session_record` → `session_log`; `air_slot` → `air_store` (BSEC's learned state in `BSEC.BIN`, two CRC-checked slots written in turn); `diag_line` → `diag_log` (`GPSDIAG.CSV`) |
 | Console | `usb_serial` (printf over USB CDC, and the `dfu` command) → `console`; `dfu_boot` (restart into the chip's USB bootloader) |
 | RTOS | `app_tasks` (boot sequence and task loops), `app_state` (shared snapshot, queues, I2C mutex), `watchdog` (per-task check-ins) |
 
-Everything with no hardware in it is host-testable and tested on a PC, 337 checks across nine modules: `nmea`, `attitude`, `trip`, `elevation`, `gfx`, `sd_crc`, `session_record`, `air_slot`, `diag_line`. Expected values come from independent derivations rather than restatements of the code under test. Car- and mount-specific constants (axis map, calibration, wheelbase, track, centre-of-gravity height) live in one header, `firmware/App/fusion/vehicle_axes.h`, explained in [`docs/vehicle_info.md`](docs/vehicle_info.md).
+Everything with no hardware in it is host-testable and tested on a PC, 355 checks across ten modules: `nmea`, `attitude`, `trip`, `elevation`, `lever`, `gfx`, `sd_crc`, `session_record`, `air_slot`, `diag_line`. Expected values come from independent derivations rather than restatements of the code under test. Car- and mount-specific constants (axis map, calibration, wheelbase, track, centre-of-gravity height) live in one header, `firmware/App/fusion/vehicle_axes.h`, explained in [`docs/vehicle_info.md`](docs/vehicle_info.md).
 
 Some decisions worth knowing before changing anything:
 - **Pitch and roll come from accelerometer and gyroscope fused.** The car's own acceleration is subtracted first, using GPS speed and speed × yaw rate, so braking and cornering don't read as tilt.
 - **Every GPS fix is graded before it is used.** A fix with fewer than 5 satellites, HDOP above 5 or no real position is refused and the speed coasts on the accelerometer instead; a usable one has its speed floored at 3 km/h on a good fix rising to 10 km/h at HDOP 2.5, because a poor fix wanders by several km/h at rest. Both are applied once, where the fix enters the trip statistics.
-- **Climb and descent come from the barometer alone.** The GPS height after a cold start drifts by up to hundreds of metres over minutes, and counting that as climb was a real bug.
-- **The mount is calibrated in the car,** with the board's rest reading measured in both directions on the same spot and averaged, so a sloping parking space cancels out.
+- **Climb and descent come from the barometer alone.** The GPS height after a cold start drifts by up to hundreds of metres over minutes, and counting that as climb was a real bug. The GPS height only corrects the displayed altitude on a good fix (HDOP 2.0 or better, 7 or more satellites).
+- **The mount is calibrated in the car,** with the board's rest reading measured in both directions on the same spot and averaged, so a sloping parking space cancels out. This only works with a rigid mount: a case that moves shifts the zero, and the lever-arm correction then takes its wobble for the car turning and overstates the g peaks.
 
 The reasoning behind these and most other choices, written down while I learned embedded from scratch, is in [`docs/notes.md`](docs/notes.md); code comments that say "see docs/notes.md" point there.
 
@@ -201,14 +202,18 @@ Not included in the repository; all are available from the manufacturers:
 
 ## Status
 
-Working on the bench and in the car. Bring-up is complete: console, sensors, calibration, GPS, attitude, interrupt-paced sampling, display, SD logging, the main loop, its move onto FreeRTOS, and air quality through Bosch's BSEC. The first long drive, 118.5 km, matched the route distance and ran with every fault counter at zero. The fixes that came out of the second long drive (car-axis numbers for the trip statistics, GPS at 5 Hz) and the car calibration are running as intended on the road, and BSEC's air quality reaches full calibration. The GPS fix gating, the per-second GPS log, Galileo, the rescaled G-meter and flashing over USB-C are in and have four drives on them, with the trip distance within 1–3% of the receiver's own speed added up.
+Working on the bench and in the car, with about 800 km logged. All the hardware runs, the case is closed, and new firmware goes in over USB-C.
+
+On the current build, 15 drives and 347 km: the trip distance was within 1% of the receiver's own speed added up on 11 of them, with 8–10 satellites on a typical drive, and no sensor, checksum or log write errors. An earlier 118.5 km drive matched the route distance on the map.
+
+Not right yet: the case is held on with tape and moves, so pitch and roll have no steady zero and the g peaks read too high.
 
 Still to do:
-- A new car calibration for the current dash position
-- Retrying the SD card mount at boot, so a slow card doesn't cost the drive its air-quality history
+- A rigid mount for the car, in place of the double-sided tape
+- Then a new calibration in the car, and measuring where the board sits for the lever-arm correction
+- A backup cell that holds, for quick GPS starts
 - Tuning the filters against the logged drives
 - A second screen for pitch and roll off-road
-- A dedicated mount for the car, in place of the double-sided tape
 
 ## License
 
